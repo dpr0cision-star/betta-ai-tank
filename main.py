@@ -24,6 +24,7 @@ window, so all the coordinates below are in that 960x540 space.
 from __future__ import annotations
 
 import argparse
+import faulthandler
 import math
 import os
 import random
@@ -991,4 +992,5 @@ def parse_args():
 
 
 if __name__ == "__main__":
+    faulthandler.enable()          # print a traceback even if a graphics driver crashes
     TankApp(parse_args()).run()

@@ -38,6 +38,12 @@ jobs:
           python -c "from render3d import meshes as M; b, f = M.build_fish(); print('fish voxels', len(b) + len(f))"
           python main.py --frames 60 --style voxel
 
+      - name: Smoke test from source in a real window (3D, falls back if no OpenGL 3.3)
+        env:
+          BETTA_TTS: none
+          PYTHONUNBUFFERED: "1"
+        run: python main.py --frames 60
+
       - name: Build BettaTank.exe
         run: >
           pyinstaller --noconfirm --name BettaTank --console
@@ -62,6 +68,7 @@ jobs:
         shell: pwsh
         env:
           BETTA_TTS: none
+          PYTHONUNBUFFERED: "1"
         run: |
           $p = Start-Process -FilePath "dist/BettaTank/BettaTank.exe" -ArgumentList "--frames","120","--screenshot","build_test.png" -PassThru -NoNewWindow
           if (-not $p.WaitForExit(240000)) { $p.Kill(); throw "BettaTank.exe did not exit" }
