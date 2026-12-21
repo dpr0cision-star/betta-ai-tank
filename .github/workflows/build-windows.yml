@@ -87,7 +87,8 @@ jobs:
           # Every push gets the next version number automatically: <VERSION file>.<build number>
           $version = "$((Get-Content VERSION -Raw).Trim()).${{ github.run_number }}"
           Set-Content -NoNewline "$d/version.txt" $version
-          Set-Content -NoNewline version.txt $version
+          Set-Content -NoNewline "$env:GITHUB_WORKSPACE/release-version.txt" $version
+          Get-Item "$env:GITHUB_WORKSPACE/release-version.txt"
           # SHA-256 of every shipped file, so the updater can tell which files you edited.
           $manifest = [ordered]@{}
           Get-ChildItem -Recurse -File $d | Sort-Object FullName | ForEach-Object {
@@ -109,15 +110,23 @@ jobs:
             BettaTank-Windows.zip
             build_test.png
 
+      - name: Name the version file for the release
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          Copy-Item "$env:GITHUB_WORKSPACE/release-version.txt" release/version.txt
+          Copy-Item BettaTank-Windows.zip release/
+
       - name: Publish release (installed copies update to it on their next start)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}
           name: Finley ${{ env.VERSION }}
           make_latest: "true"
+          fail_on_unmatched_files: true
           files: |
-            BettaTank-Windows.zip
-            version.txt
+            release/BettaTank-Windows.zip
+            release/version.txt
           body: |
             **New here?** Download `BettaTank-Windows.zip`, unzip it, and double-click `Start Finley.bat`.
             The first start installs Ollama (if needed) and downloads the AI model.
