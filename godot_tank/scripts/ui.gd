@@ -148,7 +148,10 @@ func _build_chat_bar() -> void:
 	cs.set_content_margin_all(8)
 	chat.add_theme_stylebox_override("normal", cs)
 	chat.add_theme_stylebox_override("focus", cs)
+	# Stay in the box after Enter, so you can keep chatting without clicking it again.
+	chat.keep_editing_on_text_submit = true
 	chat.text_submitted.connect(_send_chat)
+	chat.call_deferred("grab_focus")
 	row.add_child(chat)
 	row.add_child(_button("Send", func(): _send_chat(chat.text)))
 
@@ -179,6 +182,7 @@ func _send_chat(text: String) -> void:
 		return
 	action.emit("chat", {"text": text})
 	chat.text = ""
+	chat.call_deferred("grab_focus")
 
 
 func show_toast(text: String, seconds := 4.0) -> void:
@@ -285,7 +289,6 @@ func _unhandled_input(event: InputEvent) -> void:
 					chat.insert_text_at_caret(char(event.unicode))
 					get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and tank:
-		chat.release_focus()
 		# Click in the water: drop a pellet right there.
 		var origin := tank.camera.project_ray_origin(event.position)
 		var dir := tank.camera.project_ray_normal(event.position)
