@@ -11,7 +11,9 @@ faster-whisper>=1.0    # offline speech-to-text (downloads a small model on firs
 pyaudio>=0.2.13        # microphone capture (Mac: brew install portaudio first)
 numpy>=1.24
 
+# --- Natural neural voice with accents (falls back to pyttsx3 without it) ---
+kokoro-onnx>=0.4       # voice model files download automatically on first start
+sounddevice>=0.4       # plays the generated speech
+
 # --- Optional extras (uncomment to use) -----------------------------------
-# kokoro-onnx>=0.4     # natural neural voice, see README "Nicer voice"
-# sounddevice>=0.4     # audio playback for kokoro
 # openwakeword>=0.6    # future "Hey Finley" wake word plugin

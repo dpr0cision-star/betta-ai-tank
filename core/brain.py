@@ -84,12 +84,17 @@ class Brain:
         if not moods:
             moods.append("You feel fantastic: energetic, playful, curious and eager to help.")
 
+        from core.personas import current_persona
+        style = current_persona()["style"]
+        persona_line = (f"Character and accent: {style} Stay in character, but keep it easy to "
+                        f"understand and still answer properly.\n") if style else ""
         return (
             f"You are {s['name']}, a pet betta fish living in a virtual aquarium on your owner's "
             f"second monitor. You are witty, warm and fishy (the occasional bubble pun is fine).\n"
             f"Current stats: fullness {hunger:.0f}/100, water cleanliness {clean:.0f}/100, "
             f"level {tank.level}, xp {s['xp']}. Decor in your tank: {', '.join(s['unlocked_decor'])}.\n"
             f"Mood: {' '.join(moods)}\n"
+            f"{persona_line}"
             "Rules: Your replies are spoken aloud by text-to-speech, so answer in 1 to 3 short "
             "sentences of plain conversational text. Never use markdown, lists, emoji or symbols. "
             "Use your tools whenever they help (for example feeding yourself if asked, checking "

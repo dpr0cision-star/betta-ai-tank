@@ -61,6 +61,7 @@ python main.py
 | Click in the water | Drops one pellet exactly there. |
 | **Clean Tank** / F2 | Wipes the tank. The water turns greener as it gets dirty. |
 | **Talk (Mic)** / F3 | Speak instead of typing (stops when you stop talking). |
+| F4 | Change Finley's accent (Italian chef, pirate, French, posh, surfer, smooth) |
 | F11 | Fullscreen on/off |
 | Ctrl+V | Paste into the chat bar |
 | Esc | Clear the text box (or leave fullscreen / quit) |
@@ -112,12 +113,27 @@ Set these as environment variables before launching (Windows: `set BETTA_MODEL=q
 Game balance (how fast he gets hungry, XP per level, which level unlocks what)
 is at the top of `core/state.py`.
 
-### Nicer voice (optional)
-The default voice is your computer's built-in one. For a much more natural voice:
-1. `pip install kokoro-onnx sounddevice` (inside the `.venv`)
-2. Download `kokoro-v1.0.onnx` and `voices-v1.0.bin` from
-   <https://github.com/thewh1teagle/kokoro-onnx/releases> into `assets/voices/`
-3. Restart. It is picked automatically. Change the voice with `BETTA_KOKORO_VOICE` (e.g. `af_heart`).
+### Finley's voice and accents
+Finley talks with a natural AI voice (Kokoro). The voice files (about 120 MB) download by
+themselves into `%APPDATA%\BettaTank\voices` the first time the app starts. Until that
+finishes he uses the computer's built-in voice, and a message pops up when the new voice is ready.
+
+He has a few accents. The default is **Italian chef**. To change it:
+- press **F4** to cycle through them, or
+- just ask him: *"Talk like a pirate"*, *"Be French"*, *"Use your smooth voice"*.
+
+| Accent | Kokoro voice |
+|---|---|
+| `italian` | `im_nicola` |
+| `pirate` | `bm_george` |
+| `french` | `ff_siwis` |
+| `posh` | `bm_fable` |
+| `surfer` | `am_puck` |
+| `smooth` | `am_michael` |
+
+The accent sticks (it is saved as `"persona"` in `tank_state.json`). Add your own accents in
+`core/personas.py`. `BETTA_KOKORO_VOICE` forces one voice for every accent.
+Running from source: `pip install kokoro-onnx sounddevice` inside the `.venv`.
 
 ---
 

@@ -55,6 +55,9 @@ jobs:
           --collect-submodules pyttsx3 --hidden-import comtypes.stream
           --collect-all faster_whisper --collect-all ctranslate2 --collect-all onnxruntime
           --collect-all glcontext --collect-all moderngl
+          --collect-all kokoro_onnx --collect-all espeakng_loader --collect-all phonemizer
+          --collect-all sounddevice --collect-all _sounddevice_data --hidden-import _sounddevice
+          --copy-metadata kokoro_onnx --copy-metadata phonemizer
           main.py
 
       - name: Assemble the folder Joey unzips
@@ -77,6 +80,18 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "BettaTank.exe exited with $($p.ExitCode)" }
           if (-not (Test-Path build_test.png)) { throw "no screenshot written" }
           if (-not (Test-Path "$env:APPDATA/BettaTank/tank_state.json")) { throw "save file not written to AppData" }
+          Remove-Item -ErrorAction SilentlyContinue dist/BettaTank/tank_state.json
+
+      - name: Test the AI voice and accents in the built app
+        shell: pwsh
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          $p = Start-Process -FilePath "dist/BettaTank/BettaTank.exe" -ArgumentList "--tts-test","voice_test.wav" -PassThru -NoNewWindow
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); throw "voice test did not exit" }
+          if ($p.ExitCode -ne 0) { throw "voice test exited with $($p.ExitCode)" }
+          if (-not (Test-Path voice_test.wav)) { throw "no voice_test.wav written" }
+          Write-Host "voice_test.wav $((Get-Item voice_test.wav).Length) bytes"
           Remove-Item -ErrorAction SilentlyContinue dist/BettaTank/tank_state.json
 
       - name: Version + update manifest

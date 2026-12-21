@@ -57,6 +57,7 @@ DEFAULTS: dict[str, Any] = {
     "cleanliness": 90.0,
     "xp": 0,
     "unlocked_decor": ["plant"],
+    "persona": "italian",          # accent / personality, see core/personas.py
     "last_saved": None,
 }
 

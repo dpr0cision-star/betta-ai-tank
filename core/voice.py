@@ -8,8 +8,8 @@ speaking never blocks the aquarium. `voice.is_speaking` is True while audio is
 playing (main.py uses it to blow bubbles in sync).
 
 Backends, picked automatically (override with env BETTA_TTS=kokoro|say|pyttsx3|none):
-  kokoro   Natural neural voice. Needs `pip install kokoro-onnx sounddevice` and the
-           two model files in assets/voices/ (see README).
+  kokoro   Natural neural voice with accents (core/personas.py). The model files download
+           automatically on first start; until then the system voice is used.
   say      macOS built-in `say` command (zero setup, very reliable on Mac).
   pyttsx3  Uses the OS voice (SAPI5 on Windows, espeak on Linux). Zero setup.
   none     Silent; replies only appear in the speech bubble.
@@ -30,15 +30,24 @@ import subprocess
 import sys
 import threading
 import time
-from pathlib import Path
 from typing import Callable
 
-from core.paths import APP_ROOT  # noqa: E402
+from core.paths import APP_ROOT, DATA_DIR  # noqa: E402
 
-VOICES_DIR = APP_ROOT / "assets" / "voices"
-KOKORO_MODEL = VOICES_DIR / "kokoro-v1.0.onnx"
-KOKORO_VOICES = VOICES_DIR / "voices-v1.0.bin"
-KOKORO_VOICE_NAME = os.environ.get("BETTA_KOKORO_VOICE", "am_puck")
+# Kokoro neural voice files (~120 MB). Downloaded automatically on first start into
+# DATA_DIR/voices (the packaged app: %APPDATA%\BettaTank\voices); assets/voices also works.
+VOICES_DIR = DATA_DIR / "voices"
+KOKORO_URL = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
+KOKORO_FILES = ("kokoro-v1.0.int8.onnx", "voices-v1.0.bin")
+
+
+def _kokoro_paths():
+    """(model, voices) if the files exist somewhere, else None."""
+    for d in (VOICES_DIR, APP_ROOT / "assets" / "voices"):
+        for model in ("kokoro-v1.0.onnx", "kokoro-v1.0.int8.onnx"):
+            if (d / model).exists() and (d / "voices-v1.0.bin").exists():
+                return d / model, d / "voices-v1.0.bin"
+    return None
 WHISPER_MODEL = os.environ.get("BETTA_WHISPER_MODEL", "base.en")
 
 # Mic recording settings
@@ -51,6 +60,7 @@ WAIT_FOR_SPEECH = 6.0        # give up if nobody talks within this long
 
 class Voice:
     def __init__(self, backend: str | None = None):
+        self.on_status: Callable[[str], None] = lambda msg: None   # main.py shows these as toasts
         self.backend = self._pick_backend(backend or os.environ.get("BETTA_TTS", "auto"))
         self._queue: "queue.Queue[str]" = queue.Queue()
         self._speaking = threading.Event()
@@ -81,18 +91,23 @@ class Voice:
             except queue.Empty:
                 break
 
-    @staticmethod
-    def _pick_backend(choice: str) -> str:
+    def _pick_backend(self, choice: str) -> str:
         choice = choice.lower()
         if choice != "auto":
             return choice
-        if KOKORO_MODEL.exists() and KOKORO_VOICES.exists():
-            try:
-                import kokoro_onnx  # noqa: F401
-                import sounddevice  # noqa: F401
+        try:
+            import kokoro_onnx  # noqa: F401
+            import sounddevice  # noqa: F401
+            if _kokoro_paths():
                 return "kokoro"
-            except ImportError:
-                pass
+            # Fetch the natural voice in the background; use the system voice meanwhile.
+            threading.Thread(target=self._download_kokoro, name="voice-download", daemon=True).start()
+        except Exception as exc:
+            print(f"[voice] Kokoro neural voice unavailable ({exc}); using the system voice.")
+        return self._basic_backend()
+
+    @staticmethod
+    def _basic_backend() -> str:
         if sys.platform == "darwin" and shutil.which("say"):
             return "say"
         try:
@@ -100,6 +115,26 @@ class Voice:
             return "pyttsx3"
         except ImportError:
             return "none"
+
+    def _download_kokoro(self) -> None:
+        import urllib.request
+        try:
+            VOICES_DIR.mkdir(parents=True, exist_ok=True)
+            print("[voice] Downloading Finley's neural voice (~120 MB, first start only)...")
+            for name in KOKORO_FILES:
+                dest = VOICES_DIR / name
+                if dest.exists():
+                    continue
+                tmp = dest.with_suffix(dest.suffix + ".part")
+                req = urllib.request.Request(KOKORO_URL + name, headers={"User-Agent": "BettaTank"})
+                with urllib.request.urlopen(req, timeout=60) as r, open(tmp, "wb") as f:
+                    shutil.copyfileobj(r, f, 1 << 20)
+                tmp.replace(dest)
+            self.backend = "kokoro"
+            print("[voice] Neural voice ready.")
+            self.on_status("Finley's new voice is ready!")
+        except Exception as exc:
+            print(f"[voice] Could not download the neural voice ({exc}); keeping the system voice.")
 
     def _tts_worker(self) -> None:
         # Windows' speech engine is COM based; each thread must initialise COM.
@@ -124,13 +159,7 @@ class Voice:
 
     def _speak_blocking(self, text: str) -> None:
         if self.backend == "kokoro":
-            import sounddevice as sd
-            if self._kokoro is None:
-                from kokoro_onnx import Kokoro
-                self._kokoro = Kokoro(str(KOKORO_MODEL), str(KOKORO_VOICES))
-            samples, sr = self._kokoro.create(text, voice=KOKORO_VOICE_NAME, speed=1.05, lang="en-us")
-            sd.play(samples, sr)
-            sd.wait()
+            self._speak_kokoro(text)
         elif self.backend == "say":
             subprocess.run(["say", text], check=False)
         elif self.backend == "pyttsx3":
@@ -145,6 +174,33 @@ class Voice:
             del engine
         else:
             time.sleep(min(6.0, 0.06 * len(text)))
+
+    def synthesize(self, text: str):
+        """Kokoro audio for text in the current persona's voice: (samples, sample_rate)."""
+        from core.personas import current_persona
+        if self._kokoro is None:
+            from kokoro_onnx import Kokoro
+            model, voices = _kokoro_paths()
+            self._kokoro = Kokoro(str(model), str(voices))
+        p = current_persona()
+        voice = os.environ.get("BETTA_KOKORO_VOICE", p["voice"])
+        return self._kokoro.create(text, voice=voice, speed=p.get("speed", 1.0), lang=p.get("lang", "en-us"))
+
+    def _speak_kokoro(self, text: str) -> None:
+        """Speak sentence by sentence, generating the next one while the current one plays,
+        so Finley starts talking quickly even for long replies."""
+        import re
+        from concurrent.futures import ThreadPoolExecutor
+        import sounddevice as sd
+        sentences = [s for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()] or [text]
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(self.synthesize, sentences[0])
+            for i in range(len(sentences)):
+                samples, sr = pending.result()
+                if i + 1 < len(sentences):
+                    pending = pool.submit(self.synthesize, sentences[i + 1])
+                sd.play(samples, sr)
+                sd.wait()
 
     # =========================================================================
     # Speech to text

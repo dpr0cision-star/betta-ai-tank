@@ -8,7 +8,8 @@ microphone) happens on background threads in core/.
 Controls
   Type + Enter      talk to Finley           Click in the water   drop a pellet there
   F1 / Feed         drop pellets             F2 / Clean Tank      wipe the tank
-  F3 / Talk (Mic)   speak to Finley          F11                  toggle fullscreen
+  F3 / Talk (Mic)   speak to Finley          F4                   change accent
+  F11               toggle fullscreen
   Ctrl+V            paste into chat          Esc                  clear text / quit
 
 Command line
@@ -518,6 +519,7 @@ class TankApp:
         load_all_plugins()
         self.brain = Brain()
         self.voice = Voice()
+        self.voice.on_status = lambda msg: post_event("toast", text=msg)
 
         bx = 12
         self.buttons = []
@@ -645,6 +647,16 @@ class TankApp:
             self.toast("Listening... speak now")
             self.fish.attention = 8
 
+    def cycle_accent(self):
+        """F4: next accent/personality (core/personas.py). Finley says hello in it."""
+        from core.personas import PERSONAS, next_persona_key
+        key = next_persona_key()
+        tank.set("persona", key)
+        self.toast(f"Accent: {PERSONAS[key]['label']}  (F4 for the next one)")
+        self.voice.stop()
+        self.fish.attention = 4
+        self.say(PERSONAS[key]["hello"])
+
     def send_to_brain(self, text):
         text = text.strip()
         if not text:
@@ -727,6 +739,8 @@ class TankApp:
                 self.start_clean()
             elif e.key == pygame.K_F3:
                 self.talk()
+            elif e.key == pygame.K_F4:
+                self.cycle_accent()
             elif e.key == pygame.K_F11:
                 self.toggle_fullscreen()
             elif ctrl and e.key == pygame.K_v and pyperclip:
@@ -1033,6 +1047,7 @@ def parse_args():
     p.add_argument("--style", choices=["3d", "voxel", "classic"], default=os.environ.get("BETTA_STYLE", "3d"),
                    help="3d (real-time micro-voxel tank, default), voxel (cube sprites) or classic (flat)")
     p.add_argument("--frames", type=int, default=0, help=argparse.SUPPRESS)       # testing: quit after N frames
+    p.add_argument("--tts-test", default="", help=argparse.SUPPRESS)              # testing: write a voice sample
     p.add_argument("--screenshot", default="", help=argparse.SUPPRESS)            # testing: save last frame
     args = p.parse_args()
     w, h = (int(v) for v in args.size.lower().split("x"))
@@ -1040,6 +1055,32 @@ def parse_args():
     return args
 
 
+def tts_test(path):
+    """Build check: download the neural voice if needed and write every accent to one .wav."""
+    import wave
+    import numpy as np
+    from core.personas import PERSONAS
+    v = Voice(backend="none")
+    from core.voice import _kokoro_paths
+    if not _kokoro_paths():
+        v._download_kokoro()
+    chunks, rate = [], 24000
+    for key, p in PERSONAS.items():
+        tank.set("persona", key)
+        samples, rate = v.synthesize(p["hello"])
+        chunks.append(samples)
+        print(f"[tts-test] {key}: {len(samples) / rate:.1f}s")
+    audio = (np.clip(np.concatenate(chunks), -1, 1) * 32767).astype(np.int16)
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(audio.tobytes())
+
+
 if __name__ == "__main__":
     faulthandler.enable()          # print a traceback even if a graphics driver crashes
+    if "--tts-test" in sys.argv:
+        tts_test(parse_args().tts_test)
+        sys.exit(0)
     TankApp(parse_args()).run()
