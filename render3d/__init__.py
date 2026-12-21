@@ -15,3 +15,31 @@ chat bar and speech bubble still line up perfectly when drawn on top.
 
 If OpenGL 3.3 isn't available, main.py falls back to the sprite-based voxel look (voxel/).
 """
+
+
+def current_gl_version():
+    """(major, minor, renderer) of the OpenGL context that is current right now, or None.
+
+    Asked straight from the system OpenGL library *before* ModernGL touches the context,
+    because some ancient software drivers (e.g. Windows' "GDI Generic" OpenGL 1.1) crash
+    ModernGL instead of raising an error.
+    """
+    import ctypes
+    import ctypes.util
+    import re
+    import sys
+    try:
+        if sys.platform == "win32":
+            lib = ctypes.windll.opengl32
+        elif sys.platform == "darwin":
+            lib = ctypes.CDLL("/System/Library/Frameworks/OpenGL.framework/OpenGL")
+        else:
+            lib = ctypes.CDLL(ctypes.util.find_library("GL") or "libGL.so.1")
+        lib.glGetString.restype = ctypes.c_char_p
+        lib.glGetString.argtypes = [ctypes.c_uint]
+        version = (lib.glGetString(0x1F02) or b"").decode(errors="replace")    # GL_VERSION
+        renderer = (lib.glGetString(0x1F01) or b"").decode(errors="replace")   # GL_RENDERER
+        m = re.match(r"(\d+)\.(\d+)", version)
+        return (int(m.group(1)), int(m.group(2)), renderer) if m else None
+    except Exception:
+        return None

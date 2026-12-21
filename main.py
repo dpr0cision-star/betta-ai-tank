@@ -455,6 +455,11 @@ class TankApp:
         self.activity = 1.0
         if self.style == "3d":
             try:
+                from render3d import current_gl_version
+                gl = current_gl_version()
+                print(f"[3d] OpenGL context: {gl}")
+                if gl is None or gl[:2] < (3, 3) or "GDI Generic" in gl[2]:
+                    raise RuntimeError(f"needs OpenGL 3.3, this window has {gl}")
                 import moderngl
                 from render3d.engine import Renderer3D
                 self._loading_text("Building the micro-voxel tank")
