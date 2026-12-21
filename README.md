@@ -62,6 +62,7 @@ python main.py
 | **Clean Tank** / F2 | Wipes the tank. The water turns greener as it gets dirty. |
 | **Talk (Mic)** / F3 | Speak instead of typing (stops when you stop talking). |
 | F4 | Change Finley's accent (Italian chef, pirate, French, posh, surfer, smooth) |
+| F6 | Tank shape: fit my screen, landscape, portrait (e.g. a 1080x1920 screen) or widescreen |
 | F11 | Fullscreen on/off |
 | Ctrl+V | Paste into the chat bar |
 | Esc | Clear the text box (or leave fullscreen / quit) |
