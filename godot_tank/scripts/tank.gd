@@ -6,18 +6,20 @@
 class_name Tank
 extends Node3D
 
-const W := 9.6
-const H := 5.4
-const FLOOR_Y := 0.8          # canvas y 460
-const SURFACE_Y := 4.8        # canvas y 60
+var W := 9.6                  # tank size in world units (canvas size / 100)
+var H := 5.4
+var FLOOR_Y := 0.8            # world height of the floor line (canvas: 80 px above the bottom)
+var SURFACE_Y := 4.8          # canvas: 60 px below the top
+var canvas := Vector2(960, 540)
+var scape: Scape
 const BACK_Z := -2.7
 const FRONT_Z := 0.6
 const FISH_UNIT := 0.015      # one fish-model unit in world units (1.5 canvas px)
 const MAX_BUBBLES := 256
 const MAX_PELLETS := 64
 
-## Where each unlockable decoration sits (x in canvas px, same as main.py DECOR_X).
-const DECOR_X := {"plant": 110, "rock": 840, "moss_ball": 470, "castle": 300, "driftwood": 650}
+## Unlockable decorations (the names saved in tank_state.json).
+const DECOR_NAMES := ["plant", "rock", "moss_ball", "castle", "driftwood"]
 
 var camera: Camera3D
 var env: Environment
@@ -33,6 +35,17 @@ var water_mat: ShaderMaterial
 
 var clean_fog := Color(0.42, 0.62, 0.66)
 var dirty_fog := Color(0.30, 0.38, 0.14)
+
+
+## cw x ch: the simulation canvas in pixels (960x540 landscape, 540x960 portrait, wider for
+## ultrawide monitors). The tank is built to exactly that shape.
+func _init(cw: float = 960.0, ch: float = 540.0) -> void:
+	canvas = Vector2(cw, ch)
+	W = cw / 100.0
+	H = ch / 100.0
+	FLOOR_Y = 0.8                 # canvas y = ch - 80
+	SURFACE_Y = (ch - 60.0) / 100.0
+	scape = Scape.new(W, FLOOR_Y)
 
 
 func _ready() -> void:
@@ -52,8 +65,8 @@ func _ready() -> void:
 # ---------------------------------------------------------------------------
 # Per-frame state from the simulation
 # ---------------------------------------------------------------------------
-static func canvas_to_world(px: float, py: float, z: float = 0.0) -> Vector3:
-	return Vector3(px / 100.0, (540.0 - py) / 100.0, z)
+func canvas_to_world(px: float, py: float, z: float = 0.0) -> Vector3:
+	return Vector3(px / 100.0, (canvas.y - py) / 100.0, z)
 
 
 func set_fish(px: float, py: float, facing: float, vx: float, vy: float, scale_: float, phase: float) -> void:
@@ -104,7 +117,7 @@ func set_cleaning(clean_anim: float) -> void:
 	sponge.visible = clean_anim >= 0.0
 	if sponge.visible:
 		var x := lerpf(-0.6, W + 0.6, clean_anim)
-		var y := 2.6 + sin(clean_anim * TAU * 2.0) * 1.3
+		var y := H * 0.48 + sin(clean_anim * TAU * 2.0) * minf(1.3, H * 0.3)
 		sponge.position = Vector3(x, y, FRONT_Z - 0.05)
 
 
@@ -128,7 +141,7 @@ func _make_camera_and_environment() -> void:
 	camera.far = 60.0
 	var attrs := CameraAttributesPractical.new()
 	attrs.dof_blur_far_enabled = true
-	attrs.dof_blur_far_distance = 9.6
+	attrs.dof_blur_far_distance = camera.position.z + 2.2
 	attrs.dof_blur_far_transition = 2.5
 	attrs.dof_blur_amount = 0.06
 	camera.attributes = attrs
@@ -201,9 +214,9 @@ func _make_lights() -> void:
 	# Two big spotlights through rippled "caustic" patterns: light rays + dancing caustics.
 	for i in 2:
 		var l := SpotLight3D.new()
-		l.position = Vector3(W * (0.3 + 0.4 * i), 9.5, -1.0)
+		l.position = Vector3(W * (0.3 + 0.4 * i), H + 4.1, -1.0)
 		l.rotation_degrees = Vector3(-90, 0, 0)
-		l.spot_range = 14.0
+		l.spot_range = H + 8.6
 		l.spot_angle = 34.0
 		l.spot_attenuation = 0.4
 		l.light_energy = 5.0
@@ -215,7 +228,7 @@ func _make_lights() -> void:
 		caustic_lights.append(l)
 	# Soft front fill so Finley's colours read from the viewer's side.
 	var fill := OmniLight3D.new()
-	fill.position = Vector3(W / 2.0, 3.4, 4.0)
+	fill.position = Vector3(W / 2.0, H * 0.63, 4.0)
 	fill.omni_range = 9.0
 	fill.light_energy = 0.7
 	fill.light_color = Color(0.7, 0.85, 1.0)
@@ -232,7 +245,7 @@ func _mat(shader_path: String) -> ShaderMaterial:
 
 
 func floor_height(x: float, z: float) -> float:
-	return Scape.height(x, z)
+	return scape.height(x, z)
 
 
 func _make_backdrop() -> void:
@@ -246,11 +259,10 @@ func _make_backdrop() -> void:
 
 
 func _make_gravel() -> void:
-	var sc := Scape.new()
-	add_child(sc.floor_mesh())
-	add_child(sc.substrate_front())
-	add_child(sc.carpet(3))
-	add_child(sc.pebbles(4))
+	add_child(scape.floor_mesh())
+	add_child(scape.substrate_front())
+	add_child(scape.carpet(3))
+	add_child(scape.pebbles(4))
 
 
 func _make_water_surface() -> void:
@@ -291,46 +303,60 @@ func _make_glass() -> void:
 	add_child(trim)
 
 
+## Taller tanks (portrait) get taller plants and trees.
+func _tall() -> float:
+	return clampf(H / 5.4, 1.0, 1.7)
+
+
+## Stones shrink a little in narrow tanks so the layout still breathes.
+func _stone_scale() -> float:
+	return clampf(sqrt(W / 9.6), 0.75, 1.15)
+
+
 func _make_background_plants() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	var plants := Plants.new()
-	var sc := Scape.new()
+	var tall := _tall()
 	# Tall grass along the back glass, thickest behind the stone groups.
-	for i in 26:
+	for i in int(26.0 * W / 9.6):
 		var x := rng.randf_range(0.1, W - 0.1)
-		if absf(x - Scape.PATH_X) < 0.7:
+		if absf(x - scape.path_x) < 0.7:
 			continue
 		var z := rng.randf_range(BACK_Z + 0.12, BACK_Z + 0.75)
-		add_child(plants.vallisneria(Vector3(x, floor_height(x, z), z), rng.randi(), rng.randf_range(2.2, 3.8), 10))
-	# The two main stone groups framing the sand path (always there).
-	add_child(sc.stone_group(2.2, -1.35, -0.16, 1.25, 21))
-	add_child(sc.stone_group(7.3, -1.55, 0.2, 1.05, 22))
+		add_child(plants.vallisneria(Vector3(x, floor_height(x, z), z), rng.randi(), rng.randf_range(2.2, 3.8) * tall, 10))
+	# The two main stone groups framing the sand path (always there), plus outer ones
+	# when the tank is extra wide.
+	var ss := _stone_scale()
+	add_child(scape.stone_group(W * 0.23, -1.35, -0.16, 1.25 * ss, 21))
+	add_child(scape.stone_group(W * 0.76, -1.55, 0.2, 1.05 * ss, 22))
+	if W > 12.0:
+		add_child(scape.stone_group(W * 0.06, -1.8, -0.1, 0.9, 24))
+		add_child(scape.stone_group(W * 0.95, -1.7, 0.12, 0.8, 25))
 	# Hairgrass tufts on the soil in front of the stones.
-	for i in 70:
+	for i in int(70.0 * W / 9.6):
 		var z := rng.randf_range(-1.1, 0.35)
 		var side := -1.0 if i % 2 == 0 else 1.0
-		var x := Scape.path_center(z) + side * rng.randf_range(1.2, 4.4)
-		if Scape.sand_mask(x, z) > 0.1:
+		var x := scape.path_center(z) + side * rng.randf_range(1.2, maxf(1.5, W * 0.46))
+		if scape.sand_mask(x, z) > 0.1:
 			continue
 		add_child(plants.hairgrass(Vector3(x, floor_height(x, z), z), rng.randi()))
 
 
 func _make_decor() -> void:
 	var plants := Plants.new()
-	var sc := Scape.new()
-	var x := float(DECOR_X["plant"]) / 100.0
+	var x := W * 0.115
 	decor["plant"] = plants.sword_plant(Vector3(x, floor_height(x, -0.9), -0.9), 3)
-	x = float(DECOR_X["rock"]) / 100.0
-	decor["rock"] = sc.stone_group(x + 0.2, -0.6, 0.12, 0.55, 23)
-	var mx := Scape.path_center(0.15) + 0.25
-	decor["moss_ball"] = sc.moss(Vector3(mx, floor_height(mx, 0.15) + 0.06, 0.15), Vector3(0.17, 0.15, 0.17))
-	decor["castle"] = sc.bonsai_tree(Scape.path_center(-2.0), -2.0, 8)       # shown as a moss bonsai tree
+	x = W * 0.895
+	decor["rock"] = scape.stone_group(x, -0.6, 0.12, 0.55 * _stone_scale(), 23)
+	var mx := scape.path_center(0.15) + 0.25
+	decor["moss_ball"] = scape.moss(Vector3(mx, floor_height(mx, 0.15) + 0.06, 0.15), Vector3(0.17, 0.15, 0.17))
+	decor["castle"] = scape.bonsai_tree(scape.path_center(-2.0), -2.0, 8, _tall())       # shown as a moss bonsai tree
 	var dw := Decor.new()
-	x = float(DECOR_X["driftwood"]) / 100.0
+	x = W * 0.68
 	decor["driftwood"] = dw.driftwood(Vector3(x, floor_height(x, -0.9), -0.9))
 	for i in 4:
-		decor["driftwood"].add_child(sc.moss(Vector3(-0.6 + i * 0.45, 0.3 + 0.06 * i, -0.05), Vector3(0.22, 0.09, 0.16)))
+		decor["driftwood"].add_child(scape.moss(Vector3(-0.6 + i * 0.45, 0.3 + 0.06 * i, -0.05), Vector3(0.22, 0.09, 0.16)))
 	for k in decor:
 		add_child(decor[k])
 
@@ -379,7 +405,7 @@ func _make_dynamic() -> void:
 	murk.position = Vector3(W / 2.0, H / 2.0 - 0.2, -1.0)
 	var pmat := ParticleProcessMaterial.new()
 	pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pmat.emission_box_extents = Vector3(W / 2.0, 2.0, 1.6)
+	pmat.emission_box_extents = Vector3(W / 2.0, H * 0.37, 1.6)
 	pmat.gravity = Vector3(0, -0.01, 0)
 	pmat.initial_velocity_min = 0.01
 	pmat.initial_velocity_max = 0.05

@@ -5,36 +5,38 @@
 class_name Scape
 extends RefCounted
 
-const W := 9.6
-const FLOOR_Y := 0.8
 const BACK_Z := -2.7
 const FRONT_Z := 0.6
-const PATH_X := 4.7
 
+var W := 9.6                 # tank width (world units)
+var FLOOR_Y := 0.8
+var path_x := 4.7
 var moss_mat: ShaderMaterial
-var rock_mats := []
 
 
-func _init() -> void:
+func _init(width: float = 9.6, floor_y: float = 0.8) -> void:
+	W = width
+	FLOOR_Y = floor_y
+	path_x = W * 0.49
 	moss_mat = ShaderMaterial.new()
 	moss_mat.shader = load("res://shaders/moss.gdshader")
 
 
 ## Ground height: rises towards the back and into two side banks, dips along the sand path.
-static func height(x: float, z: float) -> float:
+func height(x: float, z: float) -> float:
 	var back := clampf(-z / 2.7, 0.0, 1.0)
 	var path := sand_mask(x, z)
-	var bank := smoothstep(0.6, 2.6, absf(x - path_center(z)))
+	var bank := smoothstep(0.6, minf(2.6, W * 0.27), absf(x - path_center(z)))
 	return FLOOR_Y - 0.06 + back * 0.32 + bank * back * 0.45 - path * 0.06 \
 		+ 0.03 * sin(x * 2.1 + z * 1.3) * cos(z * 3.1)
 
 
-static func path_center(z: float) -> float:
-	return PATH_X + sin(z * 1.4 + 0.5) * 0.35
+func path_center(z: float) -> float:
+	return path_x + sin(z * 1.4 + 0.5) * 0.35
 
 
 ## 1 on the sand path, 0 on the planted soil.
-static func sand_mask(x: float, z: float) -> float:
+func sand_mask(x: float, z: float) -> float:
 	var width := lerpf(1.05, 0.35, clampf(-z / 2.7, 0.0, 1.0))
 	return 1.0 - smoothstep(width * 0.75, width, absf(x - path_center(z)))
 
@@ -116,7 +118,8 @@ func carpet(seed_: int) -> MultiMeshInstance3D:
 	leaf.material = m
 	var items := []
 	var tries := 0
-	while items.size() < 26000 and tries < 80000:
+	var want := int(26000.0 * (W + 3.2) / 12.8)
+	while items.size() < want and tries < want * 3:
 		tries += 1
 		var x := rng.randf_range(-1.6, W + 1.6)
 		var z := rng.randf_range(BACK_Z, FRONT_Z)
@@ -157,7 +160,7 @@ func pebbles(seed_: int) -> MultiMeshInstance3D:
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.mesh = mesh
-	var n := 700
+	var n := int(700.0 * W / 9.6)
 	mm.instance_count = n
 	for i in n:
 		var z := rng.randf_range(BACK_Z + 0.4, FRONT_Z)
@@ -226,7 +229,7 @@ func stone_group(x: float, z: float, lean: float, scale_: float, seed_: int) -> 
 
 
 ## A moss bonsai: driftwood trunks with flat, layered moss canopies (like ADA's tree scapes).
-func bonsai_tree(x: float, z: float, seed_: int) -> Node3D:
+func bonsai_tree(x: float, z: float, seed_: int, tall: float = 1.0) -> Node3D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_
 	var root := Node3D.new()
@@ -238,9 +241,9 @@ func bonsai_tree(x: float, z: float, seed_: int) -> Node3D:
 	var y0 := height(x, z)
 	for trunk in 2:
 		var base := Vector3(x + (trunk - 0.5) * 0.5, y0 - 0.05, z + trunk * 0.25)
-		var top := base + Vector3(rng.randf_range(-0.3, 0.3), 2.5 - trunk * 0.6, 0)
+		var top := base + Vector3(rng.randf_range(-0.3, 0.3), (2.5 - trunk * 0.6) * tall, 0)
 		root.add_child(_branch(base, top, 0.16 - trunk * 0.03, 0.05, bark))
-		var tiers := 6 - trunk
+		var tiers := int(round((6 - trunk) * tall))
 		for t in tiers:
 			var f := 0.25 + 0.75 * float(t) / (tiers - 1)
 			var at := base.lerp(top, f)

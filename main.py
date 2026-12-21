@@ -456,6 +456,8 @@ class TankApp:
             from core.godot_bridge import GodotBridge
             bridge = GodotBridge()
             extra = ["--fullscreen"] if args.fullscreen else []
+            if args.layout:
+                extra.append(f"--layout={args.layout}")
             if args.screenshot:
                 extra += [f"--screenshot={os.path.abspath(args.screenshot)}", "--frames=40"]
             if bridge.start(extra):
@@ -748,7 +750,24 @@ class TankApp:
             self.talk()
         elif kind == "accent":
             self.cycle_accent()
+        elif kind == "canvas":
+            self.set_canvas(int(msg.get("w", 960)), int(msg.get("h", 540)))
         return True
+
+    def set_canvas(self, w, h):
+        """The Godot tank was (re)built for a new window shape (landscape, portrait or wide).
+        The short side stays 540 px, so Finley keeps his size and his margins keep him
+        clear of the glass, surface and gravel in every shape."""
+        global W, H, FLOOR_Y
+        w, h = max(540, min(w, 2400)), max(540, min(h, 2400))
+        if (w, h) == (W, H):
+            return
+        W, H = w, h
+        FLOOR_Y = H - CHAT_H - 34
+        self.fish.wander_timer = 0
+        self.fish.attention = min(self.fish.attention, 0.5)
+        self.pellets = [p for p in self.pellets if p.pos.x < W - 20]
+        print(f"[godot] Tank is now {W}x{H}")
 
     def godot_frame(self):
         f = self.fish
@@ -1147,6 +1166,9 @@ def parse_args():
                    default=os.environ.get("BETTA_STYLE", "auto"),
                    help="auto (realistic Godot tank if installed, else 3d), godot, 3d (micro-voxel), "
                         "voxel (cube sprites) or classic (flat)")
+    p.add_argument("--layout", choices=["auto", "landscape", "portrait", "wide"],
+                   default=os.environ.get("BETTA_LAYOUT") or None,
+                   help="tank shape in the realistic tank (default: last used, F6 to switch)")
     p.add_argument("--frames", type=int, default=0, help=argparse.SUPPRESS)       # testing: quit after N frames
     p.add_argument("--tts-test", default="", help=argparse.SUPPRESS)              # testing: write a voice sample
     p.add_argument("--screenshot", default="", help=argparse.SUPPRESS)            # testing: save last frame

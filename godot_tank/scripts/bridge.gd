@@ -4,6 +4,7 @@ extends Node
 
 signal message(msg: Dictionary)
 signal lost
+signal connected
 
 var peer := StreamPeerTCP.new()
 var buffer := ""
@@ -28,6 +29,7 @@ func _process(delta: float) -> void:
 			was_connected = true
 			send({"t": "hello", "renderer": RenderingServer.get_current_rendering_method(),
 				"gpu": RenderingServer.get_video_adapter_name()})
+			connected.emit()
 		var n := peer.get_available_bytes()
 		if n > 0:
 			var res := peer.get_data(n)

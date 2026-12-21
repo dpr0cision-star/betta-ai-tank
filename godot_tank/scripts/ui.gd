@@ -88,6 +88,7 @@ func _build_top_bar() -> void:
 	talk_button = _button("Talk  F3", func(): action.emit("talk", {}))
 	row.add_child(talk_button)
 	row.add_child(_button("Accent  F4", func(): action.emit("accent", {})))
+	row.add_child(_button("View  F6", func(): action.emit("layout", {})))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
@@ -217,7 +218,7 @@ func _process(delta: float) -> void:
 		bubble_label.custom_minimum_size.x = w - 24.0
 		bubble.size = Vector2(w, 0)
 		bubble.reset_size()
-		var head := Tank.canvas_to_world(fish_px.x, fish_px.y - 70.0 * fish_scale)
+		var head := tank.canvas_to_world(fish_px.x, fish_px.y - 70.0 * fish_scale)
 		var p := tank.camera.unproject_position(head)
 		var vp := root.get_viewport_rect().size
 		bubble.position = Vector2(clampf(p.x - bubble.size.x / 2.0, 10, vp.x - bubble.size.x - 10),
@@ -252,6 +253,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				action.emit("talk", {})
 			KEY_F4:
 				action.emit("accent", {})
+			KEY_F6:
+				action.emit("layout", {})
 			KEY_F11:
 				_toggle_fullscreen()
 			KEY_ESCAPE:
@@ -268,7 +271,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					chat.grab_focus()
 					chat.insert_text_at_caret(char(event.unicode))
 					get_viewport().set_input_as_handled()
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and tank:
 		chat.release_focus()
 		# Click in the water: drop a pellet right there.
 		var origin := tank.camera.project_ray_origin(event.position)
@@ -276,8 +279,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if absf(dir.z) > 0.001:
 			var hit := origin + dir * (-origin.z / dir.z)
 			var px := hit.x * 100.0
-			var py := 540.0 - hit.y * 100.0
-			if py > 60.0 and py < 460.0 and px > 20.0 and px < 940.0:
+			var py := tank.canvas.y - hit.y * 100.0
+			if py > 60.0 and py < tank.canvas.y - 80.0 and px > 20.0 and px < tank.canvas.x - 20.0:
 				action.emit("feed_at", {"x": px})
 
 

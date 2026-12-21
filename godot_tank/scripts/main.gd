@@ -2,16 +2,26 @@
 ##  * Started by BettaTank.exe (Python) with --port=N: Python runs Finley's brain, voice, save
 ##    and swimming, and streams each frame here; this window draws it and sends clicks/chat back.
 ##  * Run on its own (e.g. F5 in the Godot editor): a demo where Finley swims by himself.
+##
+## The tank is built to the window's shape: landscape, portrait (e.g. a 1080x1920 screen)
+## or extra wide (curved ultrawide monitors). F6 switches the window between those shapes.
 extends Node3D
+
+const LAYOUTS := ["auto", "landscape", "portrait", "wide"]
+const LAYOUT_NAMES := {"auto": "Fit my screen", "landscape": "Landscape 16:9", "portrait": "Portrait 9:16", "wide": "Widescreen 21:9"}
+const SETTINGS_PATH := "user://settings.cfg"
 
 var args := {}
 var frames := 0
 var tank: Tank
 var ui: TankUI
 var bridge: Bridge
+var layout := "auto"
+var settings := ConfigFile.new()
+var rebuild_in := -1.0
 var demo_t := 0.0
 var demo_bubbles: Array = []
-var last_state := {}
+var unlocked: Array = []
 
 
 func _ready() -> void:
@@ -23,25 +33,102 @@ func _ready() -> void:
 		add_child(p)
 		p.set_view(float(args.get("yaw", "180")), float(args.get("phase", "1.0")))
 		return
-	tank = Tank.new()
-	add_child(tank)
+	settings.load(SETTINGS_PATH)
+	layout = str(settings.get_value("view", "layout", "auto"))
+	if args.has("layout") and LAYOUTS.has(args["layout"]):
+		layout = args["layout"]
+	if args.has("fullscreen"):
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	else:
+		_shape_window()
 	ui = TankUI.new()
 	add_child(ui)
-	ui.tank = tank
 	ui.action.connect(_on_ui_action)
+	_build_tank()
+	get_viewport().size_changed.connect(func(): rebuild_in = 0.4)
 	if args.has("port"):
 		bridge = Bridge.new()
 		add_child(bridge)
 		bridge.message.connect(_on_message)
 		bridge.lost.connect(_on_bridge_lost)
+		bridge.connected.connect(_send_canvas)
 		bridge.connect_to(int(args["port"]))
 		ui.show_toast("Waking Finley up...")
 	else:
+		unlocked = Tank.DECOR_NAMES.duplicate()
+		tank.set_unlocked(unlocked)
 		ui.show_toast("Demo mode: start BettaTank to talk to Finley")
-		tank.set_unlocked(Tank.DECOR_X.keys())
 
 
+# ---------------------------------------------------------------------------
+# Window shape and tank size
+# ---------------------------------------------------------------------------
+## The simulation canvas for the current window: the short side is always 540 px, so
+## Finley is the same size in every layout and simply gets more room.
+func _canvas_for_window() -> Vector2:
+	var s := Vector2(get_window().size)
+	var aspect := 16.0 / 9.0 if s.x < 10.0 or s.y < 10.0 else s.x / s.y
+	aspect = clampf(aspect, 0.4, 4.0)
+	if aspect >= 1.0:
+		return Vector2(roundf(540.0 * aspect), 540.0)
+	return Vector2(540.0, roundf(540.0 / aspect))
+
+
+## Resize the (windowed) window to the chosen layout, as big as fits on its screen.
+func _shape_window() -> void:
+	if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN or DisplayServer.get_name() == "headless":
+		return
+	var screen := DisplayServer.window_get_current_screen()
+	var area := DisplayServer.screen_get_usable_rect(screen)
+	var shapes := {"landscape": 16.0 / 9.0, "portrait": 9.0 / 16.0, "wide": 21.0 / 9.0}
+	var aspect: float = shapes.get(layout, float(area.size.x) / maxf(1.0, area.size.y))
+	var w := area.size.x * 0.92
+	var h := w / aspect
+	if h > area.size.y * 0.9:
+		h = area.size.y * 0.9
+		w = h * aspect
+	var win := get_window()
+	win.size = Vector2i(int(w), int(h))
+	win.position = area.position + (area.size - win.size) / 2
+
+
+func _build_tank() -> void:
+	var c := _canvas_for_window()
+	if tank and c.distance_to(tank.canvas) < 4.0:
+		return
+	if tank:
+		tank.queue_free()
+	tank = Tank.new(c.x, c.y)
+	add_child(tank)
+	ui.tank = tank
+	tank.set_unlocked(unlocked)
+	_send_canvas()
+
+
+func _send_canvas() -> void:
+	if bridge and tank:
+		bridge.send({"t": "canvas", "w": tank.canvas.x, "h": tank.canvas.y})
+
+
+func _cycle_layout() -> void:
+	layout = LAYOUTS[(LAYOUTS.find(layout) + 1) % LAYOUTS.size()]
+	settings.set_value("view", "layout", layout)
+	settings.save(SETTINGS_PATH)
+	var note := ""
+	if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
+		note = "  (fullscreen uses your screen's shape; F11 to leave it)"
+	ui.show_toast("View: %s%s  (F6 for the next)" % [LAYOUT_NAMES[layout], note])
+	_shape_window()
+	rebuild_in = 0.3
+
+
+# ---------------------------------------------------------------------------
+# Messages
+# ---------------------------------------------------------------------------
 func _on_ui_action(kind: String, data: Dictionary) -> void:
+	if kind == "layout":
+		_cycle_layout()
+		return
 	if bridge:
 		var msg := data.duplicate()
 		msg["t"] = kind
@@ -53,7 +140,6 @@ func _on_ui_action(kind: String, data: Dictionary) -> void:
 func _on_message(msg: Dictionary) -> void:
 	match msg.get("t", ""):
 		"f":
-			last_state = msg
 			_apply_state(msg)
 		"title":
 			DisplayServer.window_set_title(str(msg.get("text", "AI Betta Tank")))
@@ -66,42 +152,49 @@ func _on_bridge_lost() -> void:
 
 
 func _apply_state(s: Dictionary) -> void:
-	var f: Array = s.get("fish", [480, 260, 1, 0, 0, 1, 0])
+	var f: Array = s.get("fish", [tank.canvas.x / 2.0, 260, 1, 0, 0, 1, 0])
 	tank.set_fish(f[0], f[1], f[2], f[3], f[4], f[5], f[6])
 	tank.set_bubbles(s.get("bubbles", []))
 	tank.set_pellets(s.get("pellets", []))
 	tank.set_dirt(float(s.get("dirt", 0.0)))
 	tank.set_cleaning(float(s.get("clean", -1.0)))
 	if s.has("unlocked"):
-		tank.set_unlocked(s["unlocked"])
+		unlocked = s["unlocked"]
+		tank.set_unlocked(unlocked)
 	ui.apply_state(s)
 
 
 func _demo_step(delta: float) -> void:
 	demo_t += delta
+	var cw := tank.canvas.x
+	var ch := tank.canvas.y
 	var t := demo_t * 0.35
-	var x := 480.0 + sin(t) * 260.0
-	var y := 250.0 + sin(t * 1.7) * 50.0
-	var vx := cos(t) * 260.0 * 0.35
+	var x := cw / 2.0 + sin(t) * (cw / 2.0 - 220.0)
+	var y := ch * 0.46 + sin(t * 1.7) * (ch * 0.12)
+	var vx := cos(t) * (cw / 2.0 - 220.0) * 0.35
 	var facing := clampf(vx / 40.0, -1.0, 1.0)
 	if args.has("facing"):
 		facing = float(args["facing"])
-		x = float(args.get("x", "480"))
-		y = float(args.get("y", "250"))
+		x = float(args.get("x", str(cw / 2.0)))
+		y = float(args.get("y", str(ch * 0.46)))
 	if randf() < delta * 4.0:
-		demo_bubbles.append([920.0 + randf_range(-4, 4), 455.0, randf_range(2, 5), -180.0])
+		demo_bubbles.append([cw - 40.0 + randf_range(-4, 4), ch - 85.0, randf_range(2, 5), -180.0])
 	for b in demo_bubbles:
 		b[1] -= delta * 50.0
 		b[0] += sin(demo_t * 3.0 + b[2]) * delta * 10.0
 	demo_bubbles = demo_bubbles.filter(func(b): return b[1] > 64.0)
 	_apply_state({"fish": [x, y, facing, vx, 0.0, 1.0, demo_t * 1.4], "bubbles": demo_bubbles,
-		"pellets": [[300.0, 200.0 + fmod(demo_t * 30.0, 250.0)]], "dirt": float(args.get("dirt", "0")),
+		"pellets": [], "dirt": float(args.get("dirt", "0")),
 		"clean": -1.0, "hunger": 72.0, "cleanliness": 90.0, "xp": 30, "level": 3, "xp_level": 100,
 		"name": "Finley", "bubble": args.get("say", ""), "toasts": []})
 
 
 func _process(delta: float) -> void:
 	frames += 1
+	if rebuild_in > 0.0:
+		rebuild_in -= delta
+		if rebuild_in <= 0.0 and tank:
+			_build_tank()
 	if tank and bridge == null:
 		_demo_step(delta)
 	if args.has("screenshot") and frames == int(args.get("frames", "8")):
