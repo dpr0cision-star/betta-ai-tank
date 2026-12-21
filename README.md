@@ -20,8 +20,14 @@ The first start installs **Ollama** (the local AI engine) if it's missing and do
 `qwen3:8b` model (~5 GB), so give it a few minutes. After that it opens in seconds and runs offline.
 If Windows says "Windows protected your PC", click **More info → Run anyway**.
 
-Every change pushed to the repository rebuilds this zip automatically (GitHub Actions,
-`.github/workflows/build-windows.yml`).
+**Updates are automatic.** Every start checks the latest release and installs it if it's newer
+(only files you haven't edited are replaced; your save in `%APPDATA%\BettaTank` is never touched).
+Every change pushed to `main` is built by GitHub Actions (`.github/workflows/build-windows.yml`),
+numbered automatically (`VERSION` file + build number, e.g. `1.0.7`), tested, and published as the
+latest release, so every installed copy picks it up on its next start. To start a new series,
+change `VERSION` (e.g. to `1.1`).
+
+Change the AI model in `model.txt` next to `Start Finley.bat` (created on first start).
 
 ## 2. Running from the source code (to change the code itself)
 

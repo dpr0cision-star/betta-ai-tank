@@ -29,11 +29,13 @@ import math
 import os
 import random
 import sys
+import threading
 import time
 
 import pygame
 
 from core.brain import Brain
+from core.paths import UPDATE_REPO, app_version
 from core.plugin_loader import TOOL_REGISTRY, load_all_plugins
 from core.state import (CLEAN_DECAY_PER_MIN, HUNGER_DECAY_PER_MIN, XP_PER_LEVEL,
                         post_event, tank, ui_events)
@@ -502,7 +504,9 @@ class TankApp:
         self.talk_button = self.buttons[2]
 
         name = tank.get("name")
+        pygame.display.set_caption(f"AI Betta Tank {app_version()}")
         self.toast(f"{name} has {len(TOOL_REGISTRY)} abilities. Model: {self.brain.model}")
+        threading.Thread(target=self._check_for_update, daemon=True).start()
         self.say(f"Blub! Hi, I'm {name}.", speak=False)
 
     # ---- window ----------------------------------------------------------
@@ -534,6 +538,22 @@ class TankApp:
         self.window.fill((0, 0, 0))
         self.window.blit(pygame.transform.smoothscale(c, view.size) if view.size != (W, H) else c, view)
         pygame.display.flip()
+
+    def _check_for_update(self):
+        """Packaged app only: tell the user if a newer release exists (the launcher installs it)."""
+        if not getattr(sys, "frozen", False):
+            return
+        import urllib.request
+        url = f"https://github.com/{UPDATE_REPO}/releases/latest/download/version.txt"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "BettaTank-Updater"})
+            latest = urllib.request.urlopen(req, timeout=5).read().decode().strip()
+        except Exception:
+            return
+        def as_tuple(v):
+            return tuple(int(p) for p in v.split(".") if p.isdigit())
+        if app_version() != "dev" and as_tuple(latest) > as_tuple(app_version()):
+            post_event("toast", text=f"Update {latest} is ready: restart Finley to install it.")
 
     def _loading_text(self, label):
         print(f"[3d] {label}...")

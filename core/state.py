@@ -26,8 +26,13 @@ import time
 from pathlib import Path
 from typing import Any
 
-from core.paths import APP_ROOT as PROJECT_ROOT  # noqa: E402
-STATE_PATH = PROJECT_ROOT / "tank_state.json"
+from core.paths import APP_ROOT, DATA_DIR  # noqa: E402
+
+STATE_PATH = DATA_DIR / "tank_state.json"
+# First run of the packaged app: start from the tank_state.json shipped next to the .exe, if any.
+if not STATE_PATH.exists() and (APP_ROOT / "tank_state.json").exists():
+    import shutil
+    shutil.copy(APP_ROOT / "tank_state.json", STATE_PATH)
 
 # ---- Tunable game balance -------------------------------------------------
 HUNGER_DECAY_PER_MIN = 0.8        # how fast Finley gets hungry while the app runs

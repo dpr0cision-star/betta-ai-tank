@@ -1,5 +1,7 @@
 # Builds the ready-to-run Windows app (BettaTank.exe + editable plugins/assets)
-# on every push to main, and publishes it as a GitHub Release.
+# on every push to main, numbers it (VERSION file + build number) and publishes it
+# as the latest GitHub Release. Installed copies check releases/latest/download/version.txt
+# on every start (packaging/launcher.ps1) and update themselves.
 # Download link that always points at the newest build:
 #   https://github.com/<owner>/<repo>/releases/latest/download/BettaTank-Windows.zip
 name: Build Windows app
@@ -60,8 +62,8 @@ jobs:
         run: |
           $d = "dist/BettaTank"
           Copy-Item -Recurse plugins, assets $d
-          Copy-Item tank_state.json, README.md, requirements.txt $d
-          Copy-Item "packaging/Start Finley.bat", "packaging/HOW TO START.txt" $d
+          Copy-Item README.md, requirements.txt $d
+          Copy-Item "packaging/Start Finley.bat", "packaging/launcher.ps1", "packaging/HOW TO START.txt" $d
           Get-ChildItem -Recurse -Directory -Filter __pycache__ $d | Remove-Item -Recurse -Force
 
       - name: Test the built app (opens the tank for 2 seconds)
@@ -74,7 +76,27 @@ jobs:
           if (-not $p.WaitForExit(240000)) { $p.Kill(); throw "BettaTank.exe did not exit" }
           if ($p.ExitCode -ne 0) { throw "BettaTank.exe exited with $($p.ExitCode)" }
           if (-not (Test-Path build_test.png)) { throw "no screenshot written" }
-          Copy-Item tank_state.json dist/BettaTank/tank_state.json -Force
+          if (-not (Test-Path "$env:APPDATA/BettaTank/tank_state.json")) { throw "save file not written to AppData" }
+          Remove-Item -ErrorAction SilentlyContinue dist/BettaTank/tank_state.json
+
+      - name: Version + update manifest
+        shell: pwsh
+        run: |
+          $d = (Resolve-Path "dist/BettaTank").Path
+          Remove-Item -ErrorAction SilentlyContinue "$d/build_test.png"
+          # Every push gets the next version number automatically: <VERSION file>.<build number>
+          $version = "$((Get-Content VERSION -Raw).Trim()).${{ github.run_number }}"
+          Set-Content -NoNewline "$d/version.txt" $version
+          Set-Content -NoNewline version.txt $version
+          # SHA-256 of every shipped file, so the updater can tell which files you edited.
+          $manifest = [ordered]@{}
+          Get-ChildItem -Recurse -File $d | Sort-Object FullName | ForEach-Object {
+            $rel = $_.FullName.Substring($d.Length + 1)
+            if ($rel -ne "manifest.json") { $manifest[$rel] = (Get-FileHash $_.FullName -Algorithm SHA256).Hash }
+          }
+          $manifest | ConvertTo-Json | Set-Content "$d/manifest.json"
+          "VERSION=$version" | Out-File -Append $env:GITHUB_ENV
+          Write-Host "Version $version, $($manifest.Count) files"
 
       - name: Zip
         shell: pwsh
@@ -87,14 +109,37 @@ jobs:
             BettaTank-Windows.zip
             build_test.png
 
-      - name: Publish release
+      - name: Publish release (installed copies update to it on their next start)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: Finley for Windows (build ${{ github.run_number }})
+          tag_name: v${{ env.VERSION }}
+          name: Finley ${{ env.VERSION }}
           make_latest: "true"
-          files: BettaTank-Windows.zip
+          files: |
+            BettaTank-Windows.zip
+            version.txt
           body: |
-            **Download `BettaTank-Windows.zip`, unzip it, and double-click `Start Finley.bat`.**
+            **New here?** Download `BettaTank-Windows.zip`, unzip it, and double-click `Start Finley.bat`.
             The first start installs Ollama (if needed) and downloads the AI model.
+
+            **Already installed?** Nothing to do: Finley updates himself the next time you start him.
+
             Built from ${{ github.sha }}.
+
+      - name: Self-test the auto-updater against the release just published
+        if: ${{ !github.event.repository.private }}     # anonymous downloads need a public repo
+        shell: pwsh
+        env:
+          BETTA_UPDATE_ONLY: "1"
+        run: |
+          Start-Sleep -Seconds 20
+          $old = Join-Path $env:RUNNER_TEMP "OldFinley"
+          Copy-Item -Recurse dist/BettaTank $old
+          Set-Content -NoNewline "$old/version.txt" "1.0.0"
+          Add-Content "$old/plugins/care_tools.py" "`n# pretend Joey edited this file"
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$old/launcher.ps1"
+          $now = (Get-Content "$old/version.txt" -Raw).Trim()
+          if ($now -ne $env:VERSION) { throw "updater left version $now, expected $env:VERSION" }
+          if (-not (Select-String -Quiet "pretend Joey" "$old/plugins/care_tools.py")) { throw "updater overwrote an edited file" }
+          if (-not (Test-Path "$old/BettaTank.exe")) { throw "exe missing after update" }
+          Write-Host "Updater OK: 1.0.0 -> $now, edited file kept"

@@ -4,16 +4,20 @@ FINLEY THE AI BETTA FISH
 1. Double-click "Start Finley.bat".
    The first time, it installs Ollama (the AI engine) and downloads the
    qwen3:8b model (about 5 GB). Give it a few minutes.
+   Change the model any time in model.txt (e.g. qwen3:14b).
    If Windows shows "Windows protected your PC", click "More info" -> "Run anyway".
 
 2. Talk to Finley in the chat bar, press Feed / Clean Tank, or click in the water.
-   F11 = fullscreen. To open on your second monitor, edit the last lines of
-   "Start Finley.bat" so it runs:  BettaTank.exe --display 1 --fullscreen
+   F11 = fullscreen. Second monitor: make a shortcut to "Start Finley.bat" and
+   add  --display 1 --fullscreen  after it in the shortcut's Target box.
+
+UPDATES ARE AUTOMATIC: every start checks for a newer version and installs it.
+Your save (in %APPDATA%\BettaTank) and any files you edited are kept.
 
 Things you can edit right here in this folder (restart to see changes):
   plugins\        new AI abilities (.py files, see README.md section 6)
   assets\voxels\  the voxel models (open in Froxel, MagicaVoxel or Goxel)
-  tank_state.json Finley's saved stats (change "name" to rename him)
+  %APPDATA%\BettaTank\tank_state.json  Finley's saved stats (change "name" to rename him)
 
 Graphics: the 3D micro-voxel tank needs OpenGL 3.3 (any graphics card from the
 last 10 years). If it can't start, the app switches to the simpler cube look.
