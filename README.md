@@ -141,9 +141,9 @@ Running from source: `pip install kokoro-onnx sounddevice` inside the `.venv`.
 
 The tank is rendered live on the graphics card with OpenGL (via **ModernGL**):
 
-- **Finley** is ~4,500 tiny cubes: crimson body with iridescent cobalt scales and a translucent
-  crowntail whose tips glow. A shader ripples a sine wave from head to tail, faster while he's
-  thinking or speaking and slower when he's hungry or the water is dirty.
+- **Finley** is ~6,000 tiny cubes: a glittering blue halfmoon betta whose dorsal, tail and anal fins
+  form one big translucent red fan with blue streaks at the base. A shader ripples a sine wave from
+  head to tail, faster while he's thinking or speaking and slower when he's hungry or the water is dirty.
 - **The diorama**: ~20,000-cube layered gravel bed, sculpted driftwood, swaying plants, castle, rock,
   moss ball, rising voxel bubbles and floating gunk when the tank is dirty.
 - **Lighting**: a top spotlight with soft PCF shadows, a warm rim light, screen-space ambient

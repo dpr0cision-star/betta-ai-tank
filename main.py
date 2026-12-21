@@ -186,7 +186,7 @@ class Fish:
     def set_big_body(self):
         """Bounds for the 3D micro-voxel Finley (~200 px long with fins)."""
         self.mouth_dist = 78
-        self.margin_x, self.margin_top, self.margin_bottom = 150, 90, 100
+        self.margin_x, self.margin_top, self.margin_bottom = 150, 100, 115
         self.food_bottom = 55
         self.eat_radius = 50
 

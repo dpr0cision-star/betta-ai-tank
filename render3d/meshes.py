@@ -101,102 +101,147 @@ def _noise3(shape, seed, scale=1.0):
 
 
 # ---------------------------------------------------------------------------
-# Finley: crowntail betta, ~4,000 micro-voxels
+# Finley: blue-bodied, red halfmoon betta, ~7,000 micro-voxels
 # ---------------------------------------------------------------------------
-CRIMSON = (0.80, 0.06, 0.14)
-CRIMSON_LIGHT = (0.98, 0.30, 0.36)
-COBALT = (0.06, 0.20, 0.85)
-MAGENTA = (0.75, 0.10, 0.48)
-VIOLET = (0.38, 0.16, 0.90)
-TIP_GLOW = (0.45, 0.55, 1.0)
+BLUE_DEEP = (0.03, 0.16, 0.62)
+BLUE = (0.08, 0.42, 0.95)
+BLUE_BRIGHT = (0.38, 0.85, 1.00)
+NAVY = (0.03, 0.08, 0.32)
+RED_DEEP = (0.42, 0.01, 0.04)
+RED = (0.88, 0.05, 0.08)
+RED_BRIGHT = (1.00, 0.30, 0.26)
+FIN_BLUE = (0.10, 0.40, 1.00)
+
+
+def _smooth(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
 
 
 def build_fish() -> tuple[np.ndarray, np.ndarray]:
-    """Returns (opaque_rows, translucent_rows) in local voxel units centred on the body."""
-    X0, X1, Y0, Y1, Z0, Z1 = -52, 36, -40, 42, -11, 12
+    """Returns (opaque_rows, translucent_rows) in local voxel units centred on the body.
+
+    Head points to +x. The body is an iridescent blue; the dorsal, tail and anal fins form
+    one big red "halfmoon" fan with blue streaks at the base, like a show betta.
+    """
+    X0, X1, Y0, Y1, Z0, Z1 = -54, 36, -44, 44, -11, 12
     xs, ys, zs = np.meshgrid(np.arange(X0, X1), np.arange(Y0, Y1), np.arange(Z0, Z1), indexing="ij")
     shape = xs.shape
     colour = np.zeros(shape + (3,))
     alpha = np.ones(shape)
     emissive = np.zeros(shape)
     fin = np.zeros(shape)
+    rng = np.random.default_rng(7)
+    speck = rng.random(shape)
 
-    # ---- body: tapered ellipsoid, head at +x ----
+    # ---- body: slim tapered ellipsoid, head at +x ----
     bx = xs - 6
-    taper = np.where(bx < 0, 1 - np.clip(-bx / 40, 0, 1) * 0.35, 1 - np.clip(bx / 30, 0, 1) ** 2 * 0.25)
-    ry, rz = 11.5 * taper, 7.2 * taper
+    taper = np.where(bx < 0, 1 - np.clip(-bx / 40, 0, 1) * 0.45, 1 - np.clip(bx / 30, 0, 1) ** 2 * 0.25)
+    ry, rz = 10.0 * taper, 6.6 * taper
     body = (bx / 25.0) ** 2 + (ys / ry) ** 2 + (zs / rz) ** 2 <= 1.0
-    body &= xs > -22
+    body &= xs > -20
 
-    # Iridescent scales: crimson base with cobalt sheen bands along the upper flanks.
-    scale_pat = (np.sin(xs * 0.9 + (ys % 2) * 1.6) * np.sin(ys * 0.9)) > 0.15
-    sheen = np.clip((ys + 4) / 14, 0, 1) * (0.55 + 0.45 * _noise3(shape, 3, 0.7))
-    body_col = _mix(CRIMSON, CRIMSON_LIGHT, np.clip(-ys / 12, 0, 1) * 0.6 + 0.15 * scale_pat)
-    body_col = _mix(body_col, COBALT, np.clip(sheen * scale_pat * 1.1, 0, 0.9))
+    # Glittering blue scales: speckled bright/dark cells in a staggered scale pattern,
+    # darker navy towards the head and the belly.
+    scale_pat = (np.sin(xs * 0.95 + (ys % 2) * 1.6) * np.sin(ys * 0.95)) > 0.1
+    glitter = np.clip(0.35 + 0.45 * scale_pat + 0.5 * (speck - 0.5) + 0.25 * _noise3(shape, 3, 0.6), 0, 1)
+    body_col = _mix(BLUE, BLUE_BRIGHT, glitter * 0.85 + _smooth(-4, 6, ys) * 0.25)
+    body_col = _mix(body_col, BLUE_DEEP, (speck < 0.10) * 0.6)
+    body_col = _mix(body_col, NAVY, _smooth(16, 30, xs) * 0.75)            # dark face
+    body_col = _mix(body_col, BLUE_DEEP, _smooth(-2, -9, ys) * 0.5)        # belly shade
     colour[body] = body_col[body]
+    sparkle = body & (speck > 0.93) & (np.abs(zs) >= 3)
+    colour[sparkle] = (0.70, 0.95, 1.0)
+    emissive[sparkle] = 0.35
 
-    # Eyes (both sides) + mouth.
+    # Eyes (both sides): black with a thin blue ring and a glint.
     for side in (-1, 1):
-        eye = ((xs - 22) ** 2 + (ys - 3) ** 2 <= 5.5) & (np.sign(zs) == side) & body
-        eye &= np.abs(zs) >= np.abs(np.where(body, zs, 0)).max() * 0  # every body cell on that side
-        surf_eye = eye & (np.abs(zs) >= 3)
-        colour[surf_eye] = (0.02, 0.02, 0.03)
-        glint = surf_eye & (xs == 23) & (ys == 4)
+        d2 = (xs - 23) ** 2 + (ys - 2) ** 2
+        surf = body & (np.sign(zs) == side) & (np.abs(zs) >= 3)
+        colour[surf & (d2 <= 9) & (d2 > 5)] = (0.15, 0.45, 0.85)
+        colour[surf & (d2 <= 5)] = (0.01, 0.01, 0.02)
+        glint = surf & (xs == 24) & (ys == 3)
         colour[glint] = (1.0, 1.0, 1.0)
         emissive[glint] = 0.6
     mouth = body & (xs >= 29) & (np.abs(ys + 1) <= 1) & (np.abs(zs) <= 2)
-    colour[mouth] = (0.30, 0.01, 0.06)
+    colour[mouth] = (0.02, 0.04, 0.14)
 
-    # ---- fins (translucent) ----
-    def paint_fin(mask, t):
-        """t: 0 at the fin base -> 1 at the tip."""
-        c = _mix(CRIMSON_LIGHT, MAGENTA, t / 0.45)
-        c = np.where((t > 0.45)[..., None], _mix(MAGENTA, VIOLET, (t - 0.45) / 0.35), c)
-        c = np.where((t > 0.8)[..., None], _mix(VIOLET, TIP_GLOW, (t - 0.8) / 0.2), c)
-        colour[mask] = c[mask]
-        alpha[mask] = (0.85 - 0.20 * np.clip(t, 0, 1))[mask]
-        emissive[mask] = (np.clip((t - 0.78) / 0.22, 0, 1) * 1.8)[mask]
-        fin[mask] = 1.0
+    # ---- the halfmoon fan: dorsal + caudal + anal, all around a point inside the body ----
+    cx, cy = 3.0, 0.0
+    dx, dy = xs - cx, ys - cy
+    r = np.hypot(dx, dy)
+    phi = np.degrees(np.arctan2(dy, dx)) % 360          # 90 = up, 180 = straight back, 270 = down
+    rad = np.radians(phi)
+    # Outline: biggest straight back, the anal side droops lower, soft scalloped edge,
+    # and ragged rays hanging off the bottom like the photo.
+    R = 36 + 14 * np.exp(-((phi - 182) / 48) ** 2) + 4 * _smooth(200, 250, phi)
+    R = R + 1.6 * np.sin(rad * 23) + 1.2 * _noise3(shape, 11, 0.5)
+    ragged = (phi > 215) & (phi < 285) & ((np.sin(rad * 61) + 0.6 * _noise3(shape, 5, 0.8)) > 0.55)
+    R = np.where(ragged, R + 5, R)
+    fan = (phi > 96) & (phi < 282) & (r <= R) & ~body
+    # Body radius along each direction, so colour runs base -> tip along the fin.
+    body_r = np.zeros(360)
+    bz = body[:, :, -Z0]
+    np.maximum.at(body_r, phi[:, :, -Z0][bz].astype(int), r[:, :, -Z0][bz])
+    body_r = np.maximum(body_r, np.roll(body_r, 1))
+    body_r = np.maximum(body_r, np.roll(body_r, -1))
+    br = body_r[phi.astype(int)]
+    t = np.clip((r - br) / np.maximum(R - br, 1), 0, 1)
 
-    # Caudal crown tail: fan behind the body with rays poking past the webbing.
-    ox = -18
-    dx, dy = ox - xs, ys.astype(float)
-    ang = np.degrees(np.arctan2(dy, np.maximum(dx, 0.01)))
-    dist = np.hypot(dx, dy * 0.85)
-    web_r = 30 + 2.5 * np.sin(np.radians(ang) * 11)
-    ray = (np.abs(((ang + 90) % 9) - 4.5) < 1.1)
-    tail = (dx > 0) & (np.abs(ang) < 68) & ((dist <= web_r) | (ray & (dist <= web_r + 7)))
-    thick = np.where(dist < 9, 2, 0)
-    tail &= np.abs(zs) <= thick
-    tail &= ~body
-    paint_fin(tail, dist / (web_r + 7))
+    # Thin sheet with soft ruffled folds that grow towards the edge.
+    fold = 3.0 * t ** 1.3 * np.sin(rad * 9 + 0.7) + 0.6 * t * np.sin(rad * 23)
+    thick = np.where(t < 0.12, 1.25, 0.75)
+    fan &= np.abs(zs - fold) <= thick
 
-    # Dorsal fin: tall at the back.
-    top = ry * np.sqrt(np.clip(1 - (bx / 25.0) ** 2, 0, 1))
-    d_h = np.clip(22 - (xs + 14) * 0.55, 0, None) * ((xs > -16) & (xs < 16))
-    d_h = d_h + 2.0 * np.sin(xs * 1.3) * (d_h > 0)
-    dorsal = (ys > top - 1) & (ys < top + d_h) & (zs == 0) & ~body
-    paint_fin(dorsal, (ys - top) / np.maximum(d_h, 1))
+    # Colour: deep red webbing with bright red rays; blue at the base that streaks out
+    # along the rays of the dorsal and anal fins.
+    ray = 0.5 + 0.5 * np.cos(rad * 64 + 0.3 * np.sin(r * 0.25))
+    c = _mix(RED_DEEP, RED, ray ** 1.2 * 0.8 + 0.3 * t)
+    c = _mix(c, RED_BRIGHT, (ray > 0.85) * _smooth(0.45, 0.95, t) * 0.45)
+    side_fin = (phi < 150) | (phi > 214)
+    streak = (ray > 0.62) & (speck > 0.25)
+    blue_amt = np.maximum(_smooth(0.30, 0.02, t) * np.where(side_fin, 1.0, 0.6),
+                          side_fin * streak * _smooth(0.62, 0.2, t))
+    blue_amt = _smooth(0.35, 0.65, blue_amt + 0.15 * (speck - 0.5))   # crisp streaks, not purple
+    c = _mix(c, _mix(FIN_BLUE, BLUE_BRIGHT, ray * 0.4), blue_amt)
+    colour[fan] = c[fan]
+    alpha[fan] = (0.95 - 0.22 * t ** 1.5)[fan]
+    emissive[fan] = (0.12 * ray + 0.45 * _smooth(0.85, 1.0, t) * ray)[fan]
+    fin[fan] = 1.0
 
-    # Anal fin: long and flowing beneath.
-    a_h = np.clip(10 + (12 - xs) * 0.35, 0, None) * ((xs > -24) & (xs < 14))
-    a_h = a_h + 1.6 * np.sin(xs * 1.1) * (a_h > 0)
-    anal = (ys < -top + 1) & (ys > -top - a_h) & (np.abs(zs) <= 0) & ~body
-    paint_fin(anal, (-top - ys) / np.maximum(a_h, 1))
-
-    # Pectoral fins: small fans on both sides behind the gills.
+    # ---- ventral fins: two long red streamers under the gills ----
+    vent = np.zeros(shape, bool)
+    vt = np.zeros(shape)
     for side in (-1, 1):
-        pc = ((xs - 12) ** 2 * 0.6 + (ys + 5) ** 2 * 1.8 <= 14) & (xs <= 13) & (zs == side * 8)
-        paint_fin(pc & ~body, 0.2 + np.sqrt(np.maximum((xs - 12) ** 2 + (ys + 5) ** 2, 0)) / 8)
-        alpha[pc & ~body] = 0.4
+        for i in range(30):
+            s = i / 29
+            px = round(15 - 11 * s)
+            py = round(-7 - 25 * s)
+            w = 1 if s < 0.7 else 0
+            m = (np.abs(xs - px) <= w) & (np.abs(ys - py) <= 1) & (zs == side * 3)
+            vent |= m
+            vt[m] = s
+    vent &= ~body
+    vc = _mix(FIN_BLUE, RED, _smooth(0.0, 0.3, vt))
+    vc = _mix(vc, RED_BRIGHT, _smooth(0.7, 1.0, vt))
+    colour[vent] = vc[vent]
+    alpha[vent] = 0.9
+    emissive[vent] = (0.3 * vt)[vent]
+    fin[vent] = 1.0
+
+    # ---- pectoral fins: small clear blue fans behind the gills ----
+    for side in (-1, 1):
+        pc = ((xs - 13) ** 2 * 0.6 + (ys + 4) ** 2 * 1.8 <= 14) & (xs <= 14) & (zs == side * 7) & ~body
+        colour[pc] = (0.45, 0.75, 1.0)
+        alpha[pc] = 0.35
+        fin[pc] = 1.0
 
     # Undulation weight: head stiff, tail loose.
-    wave = np.clip((10 - xs) / 52.0, 0, 1) ** 1.35
+    wave = np.clip((10 - xs) / 54.0, 0, 1) ** 1.35
 
-    filled_body = body
-    filled_fins = (tail | dorsal | anal | (fin > 0)) & ~body
+    filled_fins = (fin > 0) & ~body
     origin = (X0, Y0, Z0)
-    opaque = grid_to_rows(colour, None, filled_body, origin, 1.0, wave, fin, emissive)
+    opaque = grid_to_rows(colour, None, body, origin, 1.0, wave, fin, emissive)
     fins = grid_to_rows(colour, alpha, filled_fins, origin, 1.0, wave, fin, emissive)
     fins[:, 11] = np.maximum(fins[:, 11], 0.85)     # thin fins shouldn't look dirty
     return opaque, fins
