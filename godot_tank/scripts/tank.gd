@@ -323,7 +323,8 @@ func _make_decor() -> void:
 	decor["plant"] = plants.sword_plant(Vector3(x, floor_height(x, -0.9), -0.9), 3)
 	x = float(DECOR_X["rock"]) / 100.0
 	decor["rock"] = sc.stone_group(x + 0.2, -0.6, 0.12, 0.55, 23)
-	decor["moss_ball"] = sc.moss(Vector3(Scape.path_center(0.15) + 0.25, floor_height(4.9, 0.15) + 0.14, 0.15), Vector3(0.17, 0.15, 0.17))
+	var mx := Scape.path_center(0.15) + 0.25
+	decor["moss_ball"] = sc.moss(Vector3(mx, floor_height(mx, 0.15) + 0.06, 0.15), Vector3(0.17, 0.15, 0.17))
 	decor["castle"] = sc.bonsai_tree(Scape.path_center(-2.0), -2.0, 8)       # shown as a moss bonsai tree
 	var dw := Decor.new()
 	x = float(DECOR_X["driftwood"]) / 100.0
