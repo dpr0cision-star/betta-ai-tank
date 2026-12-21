@@ -103,7 +103,8 @@ Set these as environment variables before launching (Windows: `set BETTA_MODEL=q
 | Variable | Default | Meaning |
 |---|---|---|
 | `BETTA_MODEL` | `qwen3:8b` in the launchers | Which AI model (see *Which AI model should I use?* above) |
-| `BETTA_STYLE` | `3d` | `3d`, `voxel` or `classic` graphics |
+| `BETTA_STYLE` | `auto` | `auto` (realistic Godot tank, else 3D), `godot`, `3d`, `voxel` or `classic` |
+| `BETTA_GODOT` | | Path to the Godot 4.8 editor: run the tank straight from `godot_tank/` (no export needed) |
 | `BETTA_RENDER_SCALE` | `1.0` | 3D resolution scale (lower = faster) |
 | `BETTA_TTS` | `auto` | Voice: `kokoro`, `say` (Mac), `pyttsx3`, or `none` for silent |
 | `BETTA_WHISPER_MODEL` | `base.en` | Speech recognition size: `tiny.en` (fastest) → `small.en` (most accurate) |
@@ -137,7 +138,29 @@ Running from source: `pip install kokoro-onnx sounddevice` inside the `.venv`.
 
 ---
 
-## The 3D micro-voxel tank (the default look)
+## The realistic tank (Godot, the default look)
+
+On a PC with a graphics card, Finley lives in a realistic nature aquarium in the style of
+Takashi Amano: mossy seiryu stones on both sides of a winding sand path, a green carpet,
+hairgrass, tall grass at the back, light rays and caustics through the water. It is drawn by
+[Godot 4.8](https://godotengine.org) (free, open source) in `godot/FinleyTank.exe`, which
+BettaTank.exe starts and talks to. Python still runs everything else: the AI, voice, save file
+and how Finley swims, so plugins and settings work exactly the same.
+
+- **Finley** is a smooth 3D halfmoon betta built from code in `godot_tank/scripts/fish.gd`:
+  glittering blue scales (`shaders/fish_body.gdshader`) and a see-through red veil of fins with
+  rays and blue streaks (`shaders/fish_fin.gdshader`) that ripple as he swims.
+- **The aquascape** is in `godot_tank/scripts/scape.gd` (stones, moss, carpet, sand, bonsai) and
+  `plants.gd`. Unlocks: plant = Amazon sword, rock = extra stone group, moss ball, castle = a
+  moss bonsai tree, driftwood.
+- **To change it:** install Godot 4.8, open the `godot_tank` folder, press F5 to watch a demo.
+  To use your changes in the app, either set `BETTA_GODOT` to the Godot editor's .exe (runs your
+  edited project directly), or use Project > Export > Windows Desktop to rebuild
+  `godot/FinleyTank.exe`.
+- If the realistic tank can't start (no suitable graphics), the app falls back to the micro-voxel
+  tank below automatically. Its log is `%APPDATA%\BettaTank\godot_log.txt`.
+
+## The 3D micro-voxel tank (the fallback look)
 
 The tank is rendered live on the graphics card with OpenGL (via **ModernGL**):
 

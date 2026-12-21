@@ -8,7 +8,7 @@ name: Build Windows app
 
 on:
   push:
-    branches: [main]
+    branches: [main, "godot-*"]      # other branches build and test but don't publish
   workflow_dispatch:
 
 permissions:
@@ -43,6 +43,7 @@ jobs:
       - name: Smoke test from source in a real window (3D, falls back if no OpenGL 3.3)
         env:
           BETTA_TTS: none
+          BETTA_STYLE: "3d"
           PYTHONUNBUFFERED: "1"
         run: python main.py --frames 60
 
@@ -60,19 +61,72 @@ jobs:
           --copy-metadata kokoro_onnx --copy-metadata phonemizer
           main.py
 
+      - name: Get Godot 4.8 + Windows export template (cached)
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/godot
+          key: godot-4.8-stable-win-v1
+
+      - name: Download Godot
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $g = "${{ runner.temp }}/godot"
+          New-Item -ItemType Directory -Force $g | Out-Null
+          $base = "https://github.com/godotengine/godot/releases/download/4.8-stable"
+          Invoke-WebRequest "$base/Godot_v4.8-stable_win64.exe.zip" -OutFile "$g/editor.zip"
+          Expand-Archive "$g/editor.zip" -DestinationPath $g -Force
+          Invoke-WebRequest "$base/Godot_v4.8-stable_export_templates.tpz" -OutFile "$g/templates.tpz"
+          7z e "$g/templates.tpz" "templates/windows_release_x86_64.exe" "templates/version.txt" "-o$g/templates" -y
+          Remove-Item "$g/templates.tpz", "$g/editor.zip"
+          Get-ChildItem -Recurse $g | Select-Object FullName, Length
+
+      - name: Export the realistic tank (godot/FinleyTank.exe)
+        shell: pwsh
+        run: |
+          $g = "${{ runner.temp }}/godot"
+          $tpl = Join-Path $env:APPDATA "Godot/export_templates/4.8.stable"
+          New-Item -ItemType Directory -Force $tpl | Out-Null
+          Copy-Item "$g/templates/*" $tpl -Force
+          $godot = (Get-ChildItem "$g/*console.exe" | Select-Object -First 1).FullName
+          & $godot --headless --path godot_tank --import 2>&1 | Out-Host
+          New-Item -ItemType Directory -Force dist/BettaTank/godot | Out-Null
+          $out = (Resolve-Path dist/BettaTank/godot).Path + "\FinleyTank.exe"
+          & $godot --headless --path godot_tank --export-release "Windows Desktop" $out 2>&1 | Out-Host
+          if (-not (Test-Path $out)) { throw "Godot export failed" }
+          Write-Host "FinleyTank.exe $((Get-Item $out).Length) bytes"
+
       - name: Assemble the folder Joey unzips
         shell: pwsh
         run: |
           $d = "dist/BettaTank"
           Copy-Item -Recurse plugins, assets $d
+          # The Godot tank's source, so Joey can open it in the Godot editor and change it.
+          Copy-Item -Recurse godot_tank "$d/godot_tank"
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "$d/godot_tank/.godot"
           Copy-Item README.md, requirements.txt $d
           Copy-Item "packaging/Start Finley.bat", "packaging/launcher.ps1", "packaging/HOW TO START.txt" $d
           Get-ChildItem -Recurse -Directory -Filter __pycache__ $d | Remove-Item -Recurse -Force
+
+      - name: Test the realistic tank link (Godot headless; runners have no GPU)
+        shell: pwsh
+        env:
+          BETTA_TTS: none
+          BETTA_GODOT_ARGS: "--headless"
+          PYTHONUNBUFFERED: "1"
+        run: |
+          $p = Start-Process -FilePath "dist/BettaTank/BettaTank.exe" -ArgumentList "--frames","300" -PassThru -NoNewWindow -RedirectStandardOutput godot_test.txt
+          if (-not $p.WaitForExit(240000)) { $p.Kill(); throw "BettaTank.exe did not exit" }
+          Get-Content godot_test.txt
+          if (-not (Select-String -Quiet "\[godot\] Connected" godot_test.txt)) { throw "Godot tank did not connect" }
+          Remove-Item -ErrorAction SilentlyContinue "$env:APPDATA/BettaTank/godot_log.txt"
 
       - name: Test the built app (opens the tank for 2 seconds)
         shell: pwsh
         env:
           BETTA_TTS: none
+          BETTA_STYLE: "3d"
           PYTHONUNBUFFERED: "1"
         run: |
           $p = Start-Process -FilePath "dist/BettaTank/BettaTank.exe" -ArgumentList "--frames","120","--screenshot","build_test.png" -PassThru -NoNewWindow
@@ -133,6 +187,7 @@ jobs:
           Copy-Item BettaTank-Windows.zip release/
 
       - name: Publish release (installed copies update to it on their next start)
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}
@@ -151,7 +206,7 @@ jobs:
             Built from ${{ github.sha }}.
 
       - name: Self-test the auto-updater against the release just published
-        if: ${{ !github.event.repository.private }}     # anonymous downloads need a public repo
+        if: ${{ !github.event.repository.private && github.ref == 'refs/heads/main' }}     # needs a public repo
         shell: pwsh
         env:
           BETTA_UPDATE_ONLY: "1"

@@ -105,5 +105,7 @@ func _process(delta: float) -> void:
 	if tank and bridge == null:
 		_demo_step(delta)
 	if args.has("screenshot") and frames == int(args.get("frames", "8")):
-		get_viewport().get_texture().get_image().save_png(args["screenshot"])
+		var img := get_viewport().get_texture().get_image()
+		if img:
+			img.save_png(args["screenshot"])
 		get_tree().quit()

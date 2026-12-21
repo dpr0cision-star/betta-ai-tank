@@ -190,6 +190,15 @@ class Fish:
         self.food_bottom = 55
         self.eat_radius = 50
 
+    def set_godot_body(self):
+        """Bounds for the realistic Godot Finley: drawn at 60% of the 3D one so the tank feels
+        roomy. Tail reaches ~81 px behind his centre, fins ~66 px up and ~75 px down; the
+        margins keep all of it off the glass, the surface and the plants."""
+        self.mouth_dist = 47
+        self.margin_x, self.margin_top, self.margin_bottom = 95, 72, 82
+        self.food_bottom = 33
+        self.eat_radius = 34
+
     @property
     def mouth(self):
         # Follows the actual heading smoothly: when he turns to face the glass the mouth is
@@ -435,13 +444,28 @@ class Button:
 # ===========================================================================
 class TankApp:
     def __init__(self, args):
-        pygame.init()
-        pygame.display.set_caption("AI Betta Tank")
         self.args = args
         self.fullscreen = args.fullscreen
         self.window_size = args.size
         self.style = args.style
         self.r3d = None
+        # Realistic Godot tank (default when it's installed). Python keeps the brain, voice,
+        # save and swimming; Godot draws. Falls back to the built-in renderers below.
+        self.godot = None
+        if self.style in ("auto", "godot"):
+            from core.godot_bridge import GodotBridge
+            bridge = GodotBridge()
+            extra = ["--fullscreen"] if args.fullscreen else []
+            if args.screenshot:
+                extra += [f"--screenshot={os.path.abspath(args.screenshot)}", "--frames=40"]
+            if bridge.start(extra):
+                self.godot = bridge
+                self.style = "godot"
+                os.environ["SDL_VIDEODRIVER"] = "dummy"      # no pygame window in this mode
+            else:
+                self.style = "3d"
+        pygame.init()
+        pygame.display.set_caption("AI Betta Tank")
         try:
             self.window = self._make_window()
         except pygame.error as exc:
@@ -503,6 +527,9 @@ class TankApp:
                 pygame.display.set_caption("AI Betta Tank")
                 self.window = self._make_window()
 
+        if self.godot:
+            self.fish.set_godot_body()
+
         # Voxel sprite art. Falls back to the classic drawing if anything fails.
         self.art = None
         if self.style == "voxel":
@@ -531,12 +558,16 @@ class TankApp:
 
         name = tank.get("name")
         pygame.display.set_caption(f"AI Betta Tank {app_version()}")
+        if self.godot:
+            self.godot.send({"t": "title", "text": f"AI Betta Tank {app_version()}"})
         self.toast(f"{name} has {len(TOOL_REGISTRY)} abilities. Model: {self.brain.model}")
         threading.Thread(target=self._check_for_update, daemon=True).start()
         self.say(f"Blub! Hi, I'm {name}.", speak=False)
 
     # ---- window ----------------------------------------------------------
     def _make_window(self):
+        if self.style == "godot":
+            return pygame.display.set_mode((1, 1))
         flags = pygame.FULLSCREEN if self.fullscreen else pygame.RESIZABLE
         size = (0, 0) if self.fullscreen else self.window_size
         if self.style == "3d":
@@ -673,7 +704,8 @@ class TankApp:
     def grant_xp(self, amount):
         old_level = tank.level
         for item in tank.add_xp(amount):
-            self.toast(f"Unlocked new decor: {item.replace('_', ' ')}!", 6)
+            label = "moss bonsai tree" if (item == "castle" and self.godot) else item.replace("_", " ")
+            self.toast(f"Unlocked new decor: {label}!", 6)
         if tank.level > old_level:
             self.toast(f"Level up! {tank.get('name')} is now level {tank.level}.", 6)
 
@@ -698,6 +730,50 @@ class TankApp:
         elif kind == "reply":
             self.fish.attention = max(self.fish.attention, 6)
             self.say(ev.get("text", ""))
+
+    # ---- the Godot window -----------------------------------------------------------
+    def handle_godot_message(self, msg):
+        kind = msg.get("t")
+        if kind == "quit":
+            return False
+        if kind == "chat":
+            self.send_to_brain(str(msg.get("text", ""))[:300])
+        elif kind == "feed":
+            self.feed()
+        elif kind == "feed_at":
+            self.feed(1, x=float(msg.get("x", W / 2)))
+        elif kind == "clean":
+            self.start_clean()
+        elif kind == "talk":
+            self.talk()
+        elif kind == "accent":
+            self.cycle_accent()
+        return True
+
+    def godot_frame(self):
+        f = self.fish
+        busy_text = self.bubble_text if self.bubble_timer > 0 else ""
+        return {
+            "t": "f",
+            "fish": [round(f.pos.x, 2), round(f.pos.y, 2), round(f.facing, 3), round(f.vel.x, 1),
+                     round(f.vel.y, 1), round(f.scale, 3), round(self.fish_phase, 3)],
+            "pellets": [[round(p.pos.x, 1), round(p.pos.y, 1)] for p in self.pellets],
+            "bubbles": [[round(b.pos.x, 1), round(b.pos.y, 1), round(b.r, 1), b.z] for b in self.bubbles],
+            "dirt": round(1 - tank.get("cleanliness") / 100, 3),
+            "clean": round(self.clean_anim, 3),
+            "unlocked": list(tank.get("unlocked_decor", [])),
+            "hunger": round(tank.get("hunger"), 1),
+            "cleanliness": round(tank.get("cleanliness"), 1),
+            "xp": int(tank.get("xp", 0)) % XP_PER_LEVEL,
+            "xp_level": XP_PER_LEVEL,
+            "level": tank.level,
+            "name": tank.get("name"),
+            "bubble": busy_text,
+            "thinking": self.brain.is_thinking,
+            "speaking": self.voice.is_speaking,
+            "listening": self.voice.is_listening,
+            "toasts": [t[0] for t in self.toasts],
+        }
 
     # ---- input -------------------------------------------------------------------
     def handle_pygame_event(self, e):
@@ -1019,15 +1095,26 @@ class TankApp:
         try:
             while running:
                 dt = min(self.clock.tick(FPS) / 1000.0, 0.05)
-                for e in pygame.event.get():
-                    if not self.handle_pygame_event(e):
+                if self.godot:
+                    pygame.event.pump()
+                    for msg in self.godot.poll():
+                        if not self.handle_godot_message(msg):
+                            running = False
+                    if not self.godot.alive:
                         running = False
+                else:
+                    for e in pygame.event.get():
+                        if not self.handle_pygame_event(e):
+                            running = False
                 energy = self.update(dt)
-                self.draw(energy)
+                if self.godot:
+                    self.godot.send(self.godot_frame())
+                else:
+                    self.draw(energy)
                 frames += 1
                 if self.args.frames and frames >= self.args.frames:
                     running = False
-            if self.args.screenshot:
+            if self.args.screenshot and not self.godot:
                 shot = self.canvas
                 if self.r3d:
                     size = self.window.get_size()
@@ -1035,7 +1122,19 @@ class TankApp:
                 pygame.image.save(shot, self.args.screenshot)
         finally:
             tank.save()
+            if self.godot:
+                if self.args.screenshot:          # testing: let Godot finish its screenshot first
+                    self._wait_for_godot_screenshot()
+                self.godot.close()
             pygame.quit()
+
+    def _wait_for_godot_screenshot(self):
+        deadline = time.time() + 180
+        while self.godot.alive and time.time() < deadline:
+            self.update(1 / FPS)
+            self.godot.send(self.godot_frame())
+            self.godot.poll()
+            time.sleep(1 / FPS)
 
 
 def parse_args():
@@ -1044,8 +1143,10 @@ def parse_args():
                    help="monitor index to open on (0 = primary, 1 = second screen)")
     p.add_argument("--fullscreen", action="store_true", help="start fullscreen")
     p.add_argument("--size", default="960x540", help="window size, e.g. 1280x720")
-    p.add_argument("--style", choices=["3d", "voxel", "classic"], default=os.environ.get("BETTA_STYLE", "3d"),
-                   help="3d (real-time micro-voxel tank, default), voxel (cube sprites) or classic (flat)")
+    p.add_argument("--style", choices=["auto", "godot", "3d", "voxel", "classic"],
+                   default=os.environ.get("BETTA_STYLE", "auto"),
+                   help="auto (realistic Godot tank if installed, else 3d), godot, 3d (micro-voxel), "
+                        "voxel (cube sprites) or classic (flat)")
     p.add_argument("--frames", type=int, default=0, help=argparse.SUPPRESS)       # testing: quit after N frames
     p.add_argument("--tts-test", default="", help=argparse.SUPPRESS)              # testing: write a voice sample
     p.add_argument("--screenshot", default="", help=argparse.SUPPRESS)            # testing: save last frame

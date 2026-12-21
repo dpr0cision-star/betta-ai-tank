@@ -7,3 +7,5 @@ dist/
 assets/voices/*.onnx
 assets/voices/*.bin
 *.json.tmp
+godot_tank/.godot/
+godot_log.txt
