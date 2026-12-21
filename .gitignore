@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec
+assets/voices/*.onnx
+assets/voices/*.bin
+*.json.tmp

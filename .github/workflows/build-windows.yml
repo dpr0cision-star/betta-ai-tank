@@ -1,0 +1,93 @@
+# Builds the ready-to-run Windows app (BettaTank.exe + editable plugins/assets)
+# on every push to main, and publishes it as a GitHub Release.
+# Download link that always points at the newest build:
+#   https://github.com/<owner>/<repo>/releases/latest/download/BettaTank-Windows.zip
+name: Build Windows app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Smoke test from source
+        env:
+          BETTA_TTS: none
+          SDL_VIDEODRIVER: dummy
+        run: |
+          python -c "from core.plugin_loader import load_all_plugins, TOOL_REGISTRY; load_all_plugins(); assert len(TOOL_REGISTRY) >= 7"
+          python -c "from render3d import meshes as M; b, f = M.build_fish(); print('fish voxels', len(b) + len(f))"
+          python main.py --frames 60 --style voxel
+
+      - name: Build BettaTank.exe
+        run: >
+          pyinstaller --noconfirm --name BettaTank --console
+          --exclude-module plugins
+          --collect-submodules core --collect-submodules voxel --collect-submodules render3d
+          --hidden-import pyperclip --hidden-import datetime --hidden-import webbrowser
+          --collect-submodules pyttsx3 --hidden-import comtypes.stream
+          --collect-all faster_whisper --collect-all ctranslate2 --collect-all onnxruntime
+          --collect-all glcontext --collect-all moderngl
+          main.py
+
+      - name: Assemble the folder Joey unzips
+        shell: pwsh
+        run: |
+          $d = "dist/BettaTank"
+          Copy-Item -Recurse plugins, assets $d
+          Copy-Item tank_state.json, README.md, requirements.txt $d
+          Copy-Item "packaging/Start Finley.bat", "packaging/HOW TO START.txt" $d
+          Get-ChildItem -Recurse -Directory -Filter __pycache__ $d | Remove-Item -Recurse -Force
+
+      - name: Test the built app (opens the tank for 2 seconds)
+        shell: pwsh
+        env:
+          BETTA_TTS: none
+        run: |
+          $p = Start-Process -FilePath "dist/BettaTank/BettaTank.exe" -ArgumentList "--frames","120","--screenshot","build_test.png" -PassThru -NoNewWindow
+          if (-not $p.WaitForExit(240000)) { $p.Kill(); throw "BettaTank.exe did not exit" }
+          if ($p.ExitCode -ne 0) { throw "BettaTank.exe exited with $($p.ExitCode)" }
+          if (-not (Test-Path build_test.png)) { throw "no screenshot written" }
+          Copy-Item tank_state.json dist/BettaTank/tank_state.json -Force
+
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path dist/BettaTank -DestinationPath BettaTank-Windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BettaTank-Windows
+          path: |
+            BettaTank-Windows.zip
+            build_test.png
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Finley for Windows (build ${{ github.run_number }})
+          make_latest: "true"
+          files: BettaTank-Windows.zip
+          body: |
+            **Download `BettaTank-Windows.zip`, unzip it, and double-click `Start Finley.bat`.**
+            The first start installs Ollama (if needed) and downloads the AI model.
+            Built from ${{ github.sha }}.

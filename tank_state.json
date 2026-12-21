@@ -1,0 +1,10 @@
+{
+  "name": "Finley",
+  "hunger": 80.0,
+  "cleanliness": 90.0,
+  "xp": 0,
+  "unlocked_decor": [
+    "plant"
+  ],
+  "last_saved": null
+}

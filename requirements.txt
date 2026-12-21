@@ -1,0 +1,17 @@
+# --- Core (needed) ---------------------------------------------------------
+pygame>=2.5            # the aquarium window (pygame-ce also works as a drop-in)
+ollama>=0.4            # talks to the local Ollama server
+pyttsx3>=2.90          # zero-setup offline text-to-speech
+pyperclip>=1.8         # clipboard tool + Ctrl+V in the chat bar
+moderngl>=5.8          # real-time 3D micro-voxel renderer (OpenGL 3.3)
+comtypes>=1.2 ; sys_platform == "win32"   # lets Windows speech run on a background thread
+
+# --- Voice input (Talk (Mic) button) --------------------------------------
+faster-whisper>=1.0    # offline speech-to-text (downloads a small model on first use)
+pyaudio>=0.2.13        # microphone capture (Mac: brew install portaudio first)
+numpy>=1.24
+
+# --- Optional extras (uncomment to use) -----------------------------------
+# kokoro-onnx>=0.4     # natural neural voice, see README "Nicer voice"
+# sounddevice>=0.4     # audio playback for kokoro
+# openwakeword>=0.6    # future "Hey Finley" wake word plugin
