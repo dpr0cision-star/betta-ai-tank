@@ -176,10 +176,24 @@ class Fish:
         self.attention = 0.0           # >0 while being talked to: swim to the glass
         self.scale = 1.0               # grows a bit when "close to the glass"
         self.mouth_dist = 36           # px from body centre to mouth (voxel Finley is longer)
+        # How close Finley may get to the glass / gravel / surface. The 3D fish is bigger,
+        # so TankApp widens these for it (see set_big_body).
+        self.margin_x, self.margin_top, self.margin_bottom = 70, 40, 35
+        self.food_bottom = 12          # how far down he may dive to grab a pellet
+        self.eat_radius = 16
+
+    def set_big_body(self):
+        """Bounds for the 3D micro-voxel Finley (~200 px long with fins)."""
+        self.mouth_dist = 78
+        self.margin_x, self.margin_top, self.margin_bottom = 150, 90, 100
+        self.food_bottom = 55
+        self.eat_radius = 50
 
     @property
     def mouth(self):
-        return self.pos + pygame.Vector2(self.mouth_dist * self.scale * (1 if self.facing >= 0 else -1), 0)
+        # Follows the actual heading smoothly: when he turns to face the glass the mouth is
+        # in the middle, so chasing food can't make him flip back and forth.
+        return self.pos + pygame.Vector2(self.mouth_dist * self.scale * self.facing, 0)
 
     def update(self, dt, pellets, energy):
         """energy 0..1 from hunger/cleanliness: sluggish when low."""
@@ -199,10 +213,11 @@ class Fish:
             self.wander_timer -= dt
             if self.wander_timer <= 0 or self.pos.distance_to(self.target) < 20:
                 self.wander_timer = random.uniform(2.5, 6.0)
-                self.target.update(random.uniform(110, W - 110),
-                                   random.uniform(WATER_TOP + 70, FLOOR_Y - 60))
+                top, bottom = WATER_TOP + self.margin_top + 30, FLOOR_Y - self.margin_bottom - 25
+                self.target.update(random.uniform(self.margin_x + 40, W - self.margin_x - 40),
+                                   random.uniform(top, bottom))
                 if energy < 0.35:     # sluggish fish hang near the bottom
-                    self.target.y = random.uniform(FLOOR_Y - 90, FLOOR_Y - 50)
+                    self.target.y = random.uniform(bottom - 40, bottom)
             target_scale = 1.0
 
         self.scale = lerp(self.scale, target_scale, min(1.0, dt * 2))
@@ -217,17 +232,26 @@ class Fish:
             desired = to_target.normalize() * (max_speed * min(1.0, dist / slow_radius))
         self.vel += (desired - self.vel) * min(1.0, dt * (3.5 if chasing_food else 2.2))
         self.pos += self.vel * dt
-        self.pos.x = max(70, min(W - 70, self.pos.x))
-        lowest = FLOOR_Y - (12 if chasing_food else 35)  # may nose the gravel to grab food
-        self.pos.y = max(WATER_TOP + 40, min(lowest, self.pos.y))
+        # Keep him inside the tank. Hitting a limit stops that part of his motion (instead of
+        # pushing into the glass every frame, which looked like glitching) and picks a new spot.
+        lowest = FLOOR_Y - (self.food_bottom if chasing_food else self.margin_bottom)
+        lo = pygame.Vector2(self.margin_x, WATER_TOP + self.margin_top)
+        hi = pygame.Vector2(W - self.margin_x, lowest)
+        for axis in (0, 1):
+            if self.pos[axis] < lo[axis] or self.pos[axis] > hi[axis]:
+                self.pos[axis] = max(lo[axis], min(hi[axis], self.pos[axis]))
+                self.vel[axis] *= -0.2
+                if not chasing_food and self.attention <= 0:
+                    self.wander_timer = 0
 
-        if abs(self.vel.x) > 6:
-            self.facing = lerp(self.facing, 1.0 if self.vel.x > 0 else -1.0, min(1.0, dt * 4))
+        # Turn only for real sideways swimming (stops nose-to-glass flip-flopping).
+        if abs(self.vel.x) > 18:
+            self.facing = lerp(self.facing, 1.0 if self.vel.x > 0 else -1.0, min(1.0, dt * 3))
         speed_frac = self.vel.length() / 160
         self.t += dt * (1.5 + 3.0 * speed_frac + 1.5 * energy)
 
         # Eat pellets that touch the mouth.
-        eaten = [p for p in pellets if hungry and p.pos.distance_to(self.mouth) < 16 * self.scale]
+        eaten = [p for p in pellets if hungry and p.pos.distance_to(self.mouth) < self.eat_radius * self.scale]
         return eaten
 
     # ---- drawing ----------------------------------------------------------------
@@ -466,7 +490,7 @@ class TankApp:
                 from render3d.engine import Renderer3D
                 self._loading_text("Building the micro-voxel tank")
                 self.r3d = Renderer3D(moderngl.create_context(require=330), DECOR_X)
-                self.fish.mouth_dist = 78
+                self.fish.set_big_body()
                 self.canvas = pygame.Surface((W, H), pygame.SRCALPHA)    # HUD layer only
             except Exception as exc:
                 import traceback
