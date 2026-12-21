@@ -8,7 +8,7 @@ microphone) happens on background threads in core/.
 Controls
   Type + Enter      talk to Finley           Click in the water   drop a pellet there
   F1 / Feed         drop pellets             F2 / Clean Tank      wipe the tank
-  F3 / Talk (Mic)   speak to Finley          F4                   change accent
+  F3 / Talk (Mic)   speak to Finley          F4                   change voice
   F11               toggle fullscreen
   Ctrl+V            paste into chat          Esc                  clear text / quit
 
@@ -692,11 +692,11 @@ class TankApp:
             self.fish.attention = 8
 
     def cycle_accent(self):
-        """F4: next accent/personality (core/personas.py). Finley says hello in it."""
+        """F4: next natural voice (core/personas.py). Finley says hello in it."""
         from core.personas import PERSONAS, next_persona_key
         key = next_persona_key()
         tank.set("persona", key)
-        self.toast(f"Accent: {PERSONAS[key]['label']}  (F4 for the next one)")
+        self.toast(f"Voice: {PERSONAS[key]['label']}  (F4 for the next one)")
         quests.on_action("accent")
         self.voice.stop()
         self.fish.attention = 4

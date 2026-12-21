@@ -93,7 +93,7 @@ func _build_top_bar() -> void:
 	row.add_child(_button("Clean  F2", func(): action.emit("clean", {})))
 	talk_button = _button("Talk  F3", func(): action.emit("talk", {}))
 	row.add_child(talk_button)
-	row.add_child(_button("Accent  F4", func(): action.emit("accent", {})))
+	row.add_child(_button("Voice  F4", func(): action.emit("accent", {})))
 	row.add_child(_button("View  F6", func(): action.emit("layout", {})))
 	row.add_child(_button("Quests  F7", func(): quest_panel.visible = not quest_panel.visible))
 	var spacer := Control.new()

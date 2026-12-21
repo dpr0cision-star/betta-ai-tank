@@ -57,7 +57,8 @@ DEFAULTS: dict[str, Any] = {
     "cleanliness": 90.0,
     "xp": 0,
     "unlocked_decor": ["plant"],
-    "persona": "italian",          # accent / personality, see core/personas.py
+    "persona": "natural",          # accent / personality, see core/personas.py
+    "persona_v": 2,                # 2 = the natural voice became the default
     "quests_done": [],             # tutorial quests finished, see core/quests.py
     "last_saved": None,
 }
@@ -78,6 +79,11 @@ class TankState:
             try:
                 loaded = json.loads(self.path.read_text(encoding="utf-8"))
                 self.data = {**DEFAULTS, **loaded}
+                if loaded.get("persona_v", 1) < 2:
+                    # Older saves started on the Italian chef accent; switch everyone to the
+                    # natural voice once. Accents stay available with F4.
+                    self.data["persona"] = "natural"
+                    self.data["persona_v"] = 2
             except FileNotFoundError:
                 self.data = dict(DEFAULTS)
             except (json.JSONDecodeError, OSError) as exc:

@@ -87,7 +87,8 @@ class Brain:
         from core.personas import current_persona
         style = current_persona()["style"]
         persona_line = (f"Character and accent: {style} Stay in character, but keep it easy to "
-                        f"understand and still answer properly.\n") if style else ""
+                        f"understand and still answer properly.\n") if style else (
+            "Voice: talk like a normal, friendly person. No accent, no catchphrases, no funny voices.\n")
         memory_line = ""
         try:
             from plugins.memory_tools import recent_facts_text
@@ -147,6 +148,7 @@ class Brain:
         messages: list[Any] = [{"role": "system", "content": self.build_system_prompt()}]
         messages += list(self.history)
         messages.append({"role": "user", "content": text})
+        self._already_ran = self._run_intents(text, messages)
 
         try:
             reply = self._chat_with_tools(messages)
@@ -198,6 +200,27 @@ class Brain:
                 else:
                     raise
 
+    def _run_intents(self, text: str, messages: list[Any]) -> dict[str, str]:
+        """Run the tools for clear asks ("find my files called resume") straight away.
+
+        Small models often reply without calling the tool, so the skill silently did nothing.
+        The results go to the model as a note, and the quest log gets credit.
+        """
+        from core import intents, quests
+        ran: dict[str, str] = {}
+        for name, args in intents.match(text):
+            result = call_tool(name, args)
+            print(f"[brain] direct {name}({args}) -> {result[:120]}")
+            ran[name] = result
+            if not result.startswith("Error"):
+                quests.on_tool_used(name)
+        if ran:
+            notes = "\n".join(f"- {n}: {r}" for n, r in ran.items())
+            messages.append({"role": "system", "content":
+                             "You already used these tools for that message (do not run them again):\n"
+                             f"{notes}\nTell your owner the result in plain words."})
+        return ran
+
     def _chat_with_tools(self, messages: list[Any]) -> str:
         for _ in range(MAX_TOOL_ROUNDS):
             response = self._chat(messages, use_tools=True)
@@ -212,7 +235,10 @@ class Brain:
                 fn = _get(call, "function")
                 name = _get(fn, "name", "")
                 args = _get(fn, "arguments", {}) or {}
-                result = call_tool(name, args)
+                if name in getattr(self, "_already_ran", {}):
+                    result = self._already_ran[name]  # don't add the same to-do twice
+                else:
+                    result = call_tool(name, args)
                 print(f"[brain] tool {name}({args}) -> {result[:120]}")
                 if not result.startswith("Error"):
                     from core import quests

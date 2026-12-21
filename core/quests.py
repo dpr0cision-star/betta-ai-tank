@@ -20,7 +20,7 @@ QUESTS: list[dict] = [
     {"id": "feed", "title": "Feed Finley", "hint": "Press Feed (F1) or click in the water", "xp": 10, "action": "feed"},
     {"id": "status", "title": "Check on him", "hint": "Ask: How are you feeling?", "xp": 15, "tool": "check_tank_status"},
     {"id": "mic", "title": "Talk with your voice", "hint": "Press Talk (F3) and speak", "xp": 20, "action": "mic"},
-    {"id": "accent", "title": "Change his accent", "hint": "Say: talk like a pirate (or press F4)", "xp": 15, "tool": "set_accent", "action": "accent"},
+    {"id": "accent", "title": "Pick his voice", "hint": "Press F4 for male/female voices (or say: use a female voice)", "xp": 15, "tool": "set_accent", "action": "accent"},
     {"id": "clean", "title": "Clean the tank", "hint": "Press Clean (F2) or ask him to clean up", "xp": 15, "tool": "clean_tank", "action": "clean"},
     {"id": "remember", "title": "Teach him about you", "hint": "Say: remember that my favorite game is ...", "xp": 25, "tool": "remember"},
     {"id": "recall", "title": "Test his memory", "hint": "Ask: what do you remember about me?", "xp": 15, "tool": "recall"},

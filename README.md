@@ -61,7 +61,7 @@ python main.py
 | Click in the water | Drops one pellet exactly there. |
 | **Clean Tank** / F2 | Wipes the tank. The water turns greener as it gets dirty. |
 | **Talk (Mic)** / F3 | Speak instead of typing (stops when you stop talking). |
-| F4 | Change Finley's accent (Italian chef, pirate, French, posh, surfer, smooth) |
+| F4 | Change Finley's voice (natural male and female voices) |
 | F6 | Tank shape: fit my screen, landscape, portrait (e.g. a 1080x1920 screen) or widescreen |
 | F7 | Quest log: a tutorial of everything Finley can do. Trying each one earns XP |
 | F8 | Graphics quality: Low / Medium / High (Low is the default on cards under 12 GB) |
@@ -127,21 +127,23 @@ Finley talks with a natural AI voice (Kokoro). The voice files (about 120 MB) do
 themselves into `%APPDATA%\BettaTank\voices` the first time the app starts. Until that
 finishes he uses the computer's built-in voice, and a message pops up when the new voice is ready.
 
-He has a few accents. The default is **Italian chef**. To change it:
-- press **F4** to cycle through them, or
-- just ask him: *"Talk like a pirate"*, *"Be French"*, *"Use your smooth voice"*.
+He talks in a **natural**, normal voice by default. Press **F4** to cycle through the natural
+voices, or just ask him (*"use a female voice"*, *"use Emma's voice"*):
 
-| Accent | Kokoro voice |
+| Voice | Kokoro voice |
 |---|---|
-| `italian` | `im_nicola` |
-| `pirate` | `bm_george` |
-| `french` | `ff_siwis` |
-| `posh` | `bm_fable` |
-| `surfer` | `am_puck` |
-| `smooth` | `am_michael` |
+| `natural` Michael, male, US (default) | `am_michael` |
+| `heart` Heart, female, US | `af_heart` |
+| `fenrir` Fenrir, deeper male, US | `am_fenrir` |
+| `bella` Bella, female, US | `af_bella` |
+| `george` George, male, UK | `bm_george` |
+| `emma` Emma, female, UK | `bf_emma` |
 
-The accent sticks (it is saved as `"persona"` in `tank_state.json`). Add your own accents in
-`core/personas.py`. `BETTA_KOKORO_VOICE` forces one voice for every accent.
+Fun accents are still there, but only if you ask for one: *"talk like a pirate"*, *"be French"*,
+*"Italian chef"*, *"posh British"*, *"surfer dude"*. Say *"talk normally"* to go back.
+
+The voice sticks (it is saved as `"persona"` in `tank_state.json`). Add your own voices in
+`core/personas.py`. `BETTA_KOKORO_VOICE` forces one voice for everything.
 Running from source: `pip install kokoro-onnx sounddevice` inside the `.venv`.
 
 ---
