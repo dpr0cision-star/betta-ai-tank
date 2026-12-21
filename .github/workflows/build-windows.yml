@@ -86,16 +86,16 @@ jobs:
           Remove-Item -ErrorAction SilentlyContinue "$d/build_test.png"
           # Every push gets the next version number automatically: <VERSION file>.<build number>
           $version = "$((Get-Content VERSION -Raw).Trim()).${{ github.run_number }}"
-          Set-Content -NoNewline "$d/version.txt" $version
-          Set-Content -NoNewline "$env:GITHUB_WORKSPACE/release-version.txt" $version
-          Get-Item "$env:GITHUB_WORKSPACE/release-version.txt"
+          [IO.File]::WriteAllText((Join-Path $d "version.txt"), $version)
+          [IO.File]::WriteAllText((Join-Path $env:GITHUB_WORKSPACE "release-version.txt"), $version)
+          Get-Content (Join-Path $d "version.txt"), (Join-Path $env:GITHUB_WORKSPACE "release-version.txt")
           # SHA-256 of every shipped file, so the updater can tell which files you edited.
           $manifest = [ordered]@{}
           Get-ChildItem -Recurse -File $d | Sort-Object FullName | ForEach-Object {
             $rel = $_.FullName.Substring($d.Length + 1)
             if ($rel -ne "manifest.json") { $manifest[$rel] = (Get-FileHash $_.FullName -Algorithm SHA256).Hash }
           }
-          $manifest | ConvertTo-Json | Set-Content "$d/manifest.json"
+          [IO.File]::WriteAllText((Join-Path $d "manifest.json"), ($manifest | ConvertTo-Json))
           "VERSION=$version" | Out-File -Append $env:GITHUB_ENV
           Write-Host "Version $version, $($manifest.Count) files"
 
