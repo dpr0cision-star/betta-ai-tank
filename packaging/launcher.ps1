@@ -7,7 +7,8 @@
 #  2. Makes sure Ollama is installed and running, and the AI model is downloaded.
 #  3. Starts BettaTank.exe.
 #
-#  To change the AI model, edit model.txt in this folder (default qwen3:8b).
+#  To change the AI model, edit model.txt in this folder (default "auto": qwen3:8b on cards
+#  with 12 GB+ graphics memory, qwen3:4b below that).
 # ===================================================================
 $ErrorActionPreference = "Stop"
 $Repo = "dpr0cision-star/betta-ai-tank"
@@ -91,9 +92,35 @@ try { Update-Finley } catch { Write-Host "Update failed ($($_.Exception.Message)
 if ($env:BETTA_UPDATE_ONLY -eq "1") { exit 0 }          # used by the build's self-test
 
 # ---------------------------------------------------------------- 2. Ollama + model
+# model.txt = "auto" (default) picks the model by graphics memory, so the AI fits on the card
+# next to the 3D tank. Write a model name in it (e.g. qwen3:8b) to choose one yourself.
 $modelFile = Join-Path $App "model.txt"
-if (-not (Test-Path $modelFile)) { Set-Content $modelFile "qwen3:8b" }
+$migrated = Join-Path $App ".model_auto"
+if (-not (Test-Path $modelFile)) { Set-Content $modelFile "auto" }
 $Model = (Get-Content $modelFile -Raw).Trim()
+if ($Model -eq "qwen3:8b" -and -not (Test-Path $migrated)) {
+    # Older versions wrote qwen3:8b here for everyone; switch those to auto once.
+    $Model = "auto"
+    Set-Content $modelFile "auto"
+}
+if (-not (Test-Path $migrated)) { Set-Content $migrated "model.txt is now auto unless you write a model name in it" }
+
+$vramMB = 0
+try {
+    $smi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
+    if ($smi) { $vramMB = [int](((& $smi.Source --query-gpu=memory.total --format=csv,noheader,nounits) | Select-Object -First 1).Trim()) }
+} catch { }
+if ($vramMB -le 0) {
+    try {
+        # Non-NVIDIA cards: Windows reports the adapter memory (capped at 4 GB by this API).
+        $vramMB = [int](((Get-CimInstance Win32_VideoController | Measure-Object AdapterRAM -Maximum).Maximum) / 1MB)
+    } catch { }
+}
+$env:BETTA_VRAM_MB = "$vramMB"
+if ($Model -eq "auto" -or $Model -eq "") {
+    if ($vramMB -ge 12000) { $Model = "qwen3:8b" } else { $Model = "qwen3:4b" }
+    Write-Host "Graphics memory: $vramMB MB -> AI model $Model (edit model.txt to choose another)"
+}
 $env:BETTA_MODEL = $Model
 
 function Find-Ollama {

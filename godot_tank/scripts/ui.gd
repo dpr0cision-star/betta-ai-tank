@@ -22,6 +22,11 @@ var fish_screen := Vector2.ZERO
 var fish_px := Vector2(480, 260)
 var fish_scale := 1.0
 var think_t := 0.0
+var quest_panel: PanelContainer
+var quest_title: Label
+var quest_list: VBoxContainer
+var quest_sig := ""
+var quest_auto_opened := false
 
 const BG := Color(0.03, 0.07, 0.12, 0.72)
 const ACCENT := Color(0.35, 0.75, 1.0)
@@ -35,6 +40,7 @@ func _ready() -> void:
 	_build_top_bar()
 	_build_chat_bar()
 	_build_bubble()
+	_build_quest_panel()
 	toast_box = VBoxContainer.new()
 	toast_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	toast_box.position = Vector2(-300, 76)
@@ -89,6 +95,7 @@ func _build_top_bar() -> void:
 	row.add_child(talk_button)
 	row.add_child(_button("Accent  F4", func(): action.emit("accent", {})))
 	row.add_child(_button("View  F6", func(): action.emit("layout", {})))
+	row.add_child(_button("Quests  F7", func(): quest_panel.visible = not quest_panel.visible))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
@@ -193,6 +200,8 @@ func apply_state(s: Dictionary) -> void:
 	thinking = bool(s.get("thinking", false))
 	remote_toasts = s.get("toasts", [])
 	talk_button.modulate = Color(1.4, 1.6, 1.0) if s.get("listening", false) else Color.WHITE
+	if s.has("quests"):
+		_update_quests(s["quests"])
 	var f: Array = s.get("fish", [480, 260, 1, 0, 0, 1, 0])
 	fish_px = Vector2(f[0], f[1])
 	fish_scale = float(f[5])
@@ -255,6 +264,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				action.emit("accent", {})
 			KEY_F6:
 				action.emit("layout", {})
+			KEY_F8:
+				action.emit("quality", {})
+			KEY_F7:
+				quest_panel.visible = not quest_panel.visible
 			KEY_F11:
 				_toggle_fullscreen()
 			KEY_ESCAPE:
@@ -294,3 +307,81 @@ func _toggle_fullscreen() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		action.emit("quit", {})
+
+
+# ---------------------------------------------------------------------------
+# Quest log (the tutorial): what Finley can do, ticked off as you try each thing.
+# ---------------------------------------------------------------------------
+func _build_quest_panel() -> void:
+	quest_panel = PanelContainer.new()
+	quest_panel.add_theme_stylebox_override("panel", _panel_style(0.82, 14))
+	quest_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	quest_panel.offset_left = -400
+	quest_panel.offset_right = -12
+	quest_panel.offset_top = 74
+	quest_panel.offset_bottom = 74 + 520
+	quest_panel.visible = false
+	root.add_child(quest_panel)
+	var box := VBoxContainer.new()
+	quest_panel.add_child(box)
+	quest_title = Label.new()
+	quest_title.add_theme_font_size_override("font_size", 19)
+	quest_title.add_theme_color_override("font_color", ACCENT)
+	box.add_child(quest_title)
+	var sub := Label.new()
+	sub.text = "Try each one to earn XP. F7 hides this."
+	sub.add_theme_font_size_override("font_size", 13)
+	sub.add_theme_color_override("font_color", Color(0.7, 0.8, 0.88))
+	box.add_child(sub)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	quest_list = VBoxContainer.new()
+	quest_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quest_list.add_theme_constant_override("separation", 6)
+	scroll.add_child(quest_list)
+
+
+## quests: [[title, hint, done, xp], ...] from core/quests.py
+func _update_quests(quests: Array) -> void:
+	var sig := JSON.stringify(quests)
+	if sig == quest_sig:
+		return
+	quest_sig = sig
+	for c in quest_list.get_children():
+		c.queue_free()
+	var done := 0
+	var next_shown := false
+	for q in quests:
+		if q[2]:
+			done += 1
+	# Unfinished quests first (the next one highlighted), finished ones at the bottom.
+	var ordered: Array = quests.filter(func(q): return not q[2]) + quests.filter(func(q): return q[2])
+	for q in ordered:
+		var row := VBoxContainer.new()
+		row.add_theme_constant_override("separation", 0)
+		var t := Label.new()
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		t.add_theme_font_size_override("font_size", 16)
+		if q[2]:
+			t.text = "✓  %s" % q[0]
+			t.add_theme_color_override("font_color", Color(0.5, 0.85, 0.55))
+		else:
+			t.text = "%s  %s   +%d XP" % ["▶" if not next_shown else "○", q[0], int(q[3])]
+			t.add_theme_color_override("font_color", Color(1, 0.92, 0.6) if not next_shown else Color(0.92, 0.96, 1.0))
+		row.add_child(t)
+		if not q[2]:
+			var h := Label.new()
+			h.text = "     " + str(q[1])
+			h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			h.add_theme_font_size_override("font_size", 14)
+			h.add_theme_color_override("font_color", Color(0.68, 0.78, 0.86))
+			row.add_child(h)
+			next_shown = true
+		quest_list.add_child(row)
+	quest_title.text = "Quest log   %d / %d" % [done, quests.size()]
+	# New players see the log until they've done a few quests.
+	if not quest_auto_opened:
+		quest_auto_opened = true
+		quest_panel.visible = done < 3

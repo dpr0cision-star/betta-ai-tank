@@ -105,7 +105,7 @@ func substrate_front() -> MeshInstance3D:
 
 
 ## A dense carpet of tiny leaves on all the soil (not the sand).
-func carpet(seed_: int) -> MultiMeshInstance3D:
+func carpet(seed_: int, density: float = 1.0) -> MultiMeshInstance3D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_
 	var leaf := SphereMesh.new()
@@ -118,7 +118,7 @@ func carpet(seed_: int) -> MultiMeshInstance3D:
 	leaf.material = m
 	var items := []
 	var tries := 0
-	var want := int(26000.0 * (W + 3.2) / 12.8)
+	var want := int(26000.0 * density * (W + 3.2) / 12.8)
 	while items.size() < want and tries < want * 3:
 		tries += 1
 		var x := rng.randf_range(-1.6, W + 1.6)

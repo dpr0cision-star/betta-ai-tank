@@ -88,6 +88,20 @@ class Brain:
         style = current_persona()["style"]
         persona_line = (f"Character and accent: {style} Stay in character, but keep it easy to "
                         f"understand and still answer properly.\n") if style else ""
+        memory_line = ""
+        try:
+            from plugins.memory_tools import recent_facts_text
+            facts = recent_facts_text()
+            if facts:
+                memory_line = f"Things you remember about your owner: {facts}.\n"
+        except Exception:
+            pass
+        from core import quests
+        todo = quests.next_quests(2)
+        quest_line = ""
+        if todo:
+            quest_line = ("Your owner is still learning what you can do. When it fits naturally (not every "
+                          "reply), suggest trying one of: " + "; ".join(q["hint"] for q in todo) + ".\n")
         return (
             f"You are {s['name']}, a pet halfmoon betta fish (shimmering blue body, "
             f"big flowing red fins) living in a virtual aquarium on your owner's "
@@ -95,11 +109,13 @@ class Brain:
             f"Current stats: fullness {hunger:.0f}/100, water cleanliness {clean:.0f}/100, "
             f"level {tank.level}, xp {s['xp']}. Decor in your tank: {', '.join(s['unlocked_decor'])}.\n"
             f"Mood: {' '.join(moods)}\n"
-            f"{persona_line}"
+            f"{persona_line}{memory_line}{quest_line}"
             "Rules: Your replies are spoken aloud by text-to-speech, so answer in 1 to 3 short "
             "sentences of plain conversational text. Never use markdown, lists, emoji or symbols. "
-            "Use your tools whenever they help (for example feeding yourself if asked, checking "
-            "the tank, reading the clipboard, starting timers or opening apps). After using a tool, "
+            "Use your tools whenever they help: feeding yourself, checking the tank, remembering "
+            "facts about your owner (use remember whenever they tell you something personal), to-do lists, "
+            "reminders, focus sessions, music and volume control, PC health, finding files, weather, "
+            "the clipboard, timers and opening apps. After using a tool, "
             "tell your owner what happened in plain words."
         )
 
@@ -151,7 +167,8 @@ class Brain:
         kwargs: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
-            "options": {"temperature": 0.7, "num_predict": 200},
+            # A 4K context is plenty for short chats and keeps the model's GPU memory small.
+            "options": {"temperature": 0.7, "num_predict": 200, "num_ctx": 4096},
         }
         if use_tools and self.tools_supported and TOOL_SCHEMAS:
             kwargs["tools"] = TOOL_SCHEMAS
@@ -197,6 +214,9 @@ class Brain:
                 args = _get(fn, "arguments", {}) or {}
                 result = call_tool(name, args)
                 print(f"[brain] tool {name}({args}) -> {result[:120]}")
+                if not result.startswith("Error"):
+                    from core import quests
+                    quests.on_tool_used(name)
                 messages.append({"role": "tool", "content": result, "tool_name": name})
 
         # Model kept calling tools; force a plain answer.

@@ -3,6 +3,7 @@ pygame>=2.5            # the aquarium window (pygame-ce also works as a drop-in)
 ollama>=0.4            # talks to the local Ollama server
 pyttsx3>=2.90          # zero-setup offline text-to-speech
 pyperclip>=1.8         # clipboard tool + Ctrl+V in the chat bar
+psutil>=5.9            # PC health check skill (CPU, memory, disk)
 moderngl>=5.8          # real-time 3D micro-voxel renderer (OpenGL 3.3)
 comtypes>=1.2 ; sys_platform == "win32"   # lets Windows speech run on a background thread
 

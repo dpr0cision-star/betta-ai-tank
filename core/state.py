@@ -58,6 +58,7 @@ DEFAULTS: dict[str, Any] = {
     "xp": 0,
     "unlocked_decor": ["plant"],
     "persona": "italian",          # accent / personality, see core/personas.py
+    "quests_done": [],             # tutorial quests finished, see core/quests.py
     "last_saved": None,
 }
 
@@ -158,5 +159,7 @@ def post_event(kind: str, **payload: Any) -> None:
       toast  {text: str}      small notification under the HUD
       heard  {text: str}      (internal) speech-to-text result
       reply  {text: str}      (internal) brain finished answering
+      quest  {id: str}        a tutorial quest was finished (core/quests.py)
+      xp     {amount: int}    grant XP (e.g. a finished focus session)
     """
     ui_events.put({"type": kind, **payload})

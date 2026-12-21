@@ -41,6 +41,7 @@ from core.plugin_loader import TOOL_REGISTRY, load_all_plugins
 from core.state import (CLEAN_DECAY_PER_MIN, HUNGER_DECAY_PER_MIN, XP_PER_LEVEL,
                         post_event, tank, ui_events)
 from core.voice import Voice
+from core import quests
 
 try:
     import pyperclip
@@ -458,6 +459,8 @@ class TankApp:
             extra = ["--fullscreen"] if args.fullscreen else []
             if args.layout:
                 extra.append(f"--layout={args.layout}")
+            vram = os.environ.get("BETTA_VRAM_MB") or str(_detect_vram_mb())
+            extra.append(f"--vram={vram}")
             if args.screenshot:
                 extra += [f"--screenshot={os.path.abspath(args.screenshot)}", "--frames=40"]
             if bridge.start(extra):
@@ -565,6 +568,11 @@ class TankApp:
         self.toast(f"{name} has {len(TOOL_REGISTRY)} abilities. Model: {self.brain.model}")
         threading.Thread(target=self._check_for_update, daemon=True).start()
         self.say(f"Blub! Hi, I'm {name}.", speak=False)
+        nxt = quests.next_quests(1)
+        if nxt:
+            done, total = quests.progress()
+            where = "  (Quest log: F7)" if self.godot else ""
+            self.toast(f"Quest {done + 1}/{total}: {nxt[0]['hint']}{where}", 10)
 
     # ---- window ----------------------------------------------------------
     def _make_window(self):
@@ -667,17 +675,20 @@ class TankApp:
             self.pellets.append(Pellet(px, WATER_TOP + random.uniform(0, 10)))
         if tank.get("hunger") >= 95:
             self.toast(f"{tank.get('name')} is full. Leftover food will dirty the water!")
+        quests.on_action("feed")
 
     def start_clean(self):
         if self.clean_anim >= 0:
             return
         self.clean_anim = 0.0
+        quests.on_action("clean")
 
     def talk(self):
         if self.voice.is_listening:
             return
         if self.voice.listen_async(lambda text: post_event("heard", text=text)):
             self.toast("Listening... speak now")
+            quests.on_action("mic")
             self.fish.attention = 8
 
     def cycle_accent(self):
@@ -686,6 +697,7 @@ class TankApp:
         key = next_persona_key()
         tank.set("persona", key)
         self.toast(f"Accent: {PERSONAS[key]['label']}  (F4 for the next one)")
+        quests.on_action("accent")
         self.voice.stop()
         self.fish.attention = 4
         self.say(PERSONAS[key]["hello"])
@@ -702,6 +714,7 @@ class TankApp:
         self.bubble_text = ""
         self.brain.ask_async(text, lambda reply: post_event("reply", text=reply))
         self.grant_xp(1)
+        quests.on_action("chat")
 
     def grant_xp(self, amount):
         old_level = tank.level
@@ -729,6 +742,19 @@ class TankApp:
             else:
                 self.toast(self.voice.last_error or "Didn't catch that. Try again?")
                 self.voice.last_error = None
+        elif kind == "quest":
+            q = quests.get(ev.get("id", ""))
+            if q:
+                done, total = quests.progress()
+                self.toast(f"Quest complete: {q['title']}  +{q['xp']} XP  ({done}/{total})", 6)
+                self.grant_xp(q["xp"])
+                nxt = quests.next_quests(1)
+                if nxt:
+                    self.toast(f"Next quest: {nxt[0]['hint']}", 8)
+                else:
+                    self.toast(f"All quests done! {tank.get('name')} knows you know all his tricks.", 8)
+        elif kind == "xp":
+            self.grant_xp(int(ev.get("amount", 0)))
         elif kind == "reply":
             self.fish.attention = max(self.fish.attention, 6)
             self.say(ev.get("text", ""))
@@ -750,6 +776,8 @@ class TankApp:
             self.talk()
         elif kind == "accent":
             self.cycle_accent()
+        elif kind == "layout":
+            quests.on_action("layout")
         elif kind == "canvas":
             self.set_canvas(int(msg.get("w", 960)), int(msg.get("h", 540)))
         return True
@@ -792,6 +820,7 @@ class TankApp:
             "speaking": self.voice.is_speaking,
             "listening": self.voice.is_listening,
             "toasts": [t[0] for t in self.toasts],
+            "quests": quests.for_display(),
         }
 
     # ---- input -------------------------------------------------------------------
@@ -1154,6 +1183,22 @@ class TankApp:
             self.godot.send(self.godot_frame())
             self.godot.poll()
             time.sleep(1 / FPS)
+
+
+def _detect_vram_mb() -> int:
+    """Graphics memory in MB (NVIDIA only; 0 if unknown). The launcher usually passes it in."""
+    import shutil
+    import subprocess
+    exe = shutil.which("nvidia-smi")
+    if not exe:
+        return 0
+    try:
+        out = subprocess.run([exe, "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=5,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        return int(out.split()[0])
+    except Exception:
+        return 0
 
 
 def parse_args():

@@ -12,6 +12,7 @@ var FLOOR_Y := 0.8            # world height of the floor line (canvas: 80 px ab
 var SURFACE_Y := 4.8          # canvas: 60 px below the top
 var canvas := Vector2(960, 540)
 var scape: Scape
+var quality := "medium"
 const BACK_Z := -2.7
 const FRONT_Z := 0.6
 const FISH_UNIT := 0.015      # one fish-model unit in world units (1.5 canvas px)
@@ -39,7 +40,9 @@ var dirty_fog := Color(0.30, 0.38, 0.14)
 
 ## cw x ch: the simulation canvas in pixels (960x540 landscape, 540x960 portrait, wider for
 ## ultrawide monitors). The tank is built to exactly that shape.
-func _init(cw: float = 960.0, ch: float = 540.0) -> void:
+## quality: "low", "medium" or "high" (F8 in the app). Low suits 8 GB cards next to the AI.
+func _init(cw: float = 960.0, ch: float = 540.0, quality_: String = "medium") -> void:
+	quality = quality_
 	canvas = Vector2(cw, ch)
 	W = cw / 100.0
 	H = ch / 100.0
@@ -49,6 +52,7 @@ func _init(cw: float = 960.0, ch: float = 540.0) -> void:
 
 
 func _ready() -> void:
+	_apply_quality_to_viewport()
 	_make_camera_and_environment()
 	_make_lights()
 	_make_backdrop()
@@ -131,6 +135,22 @@ func _process(delta: float) -> void:
 
 
 # ---------------------------------------------------------------------------
+# Quality presets (resolution scale, shadows, light rays, anti-aliasing)
+# ---------------------------------------------------------------------------
+func _apply_quality_to_viewport() -> void:
+	var vp := get_viewport()
+	var shadow: int = {"low": 1024, "medium": 2048}.get(quality, 4096)
+	RenderingServer.directional_shadow_atlas_set_size(shadow, true)
+	vp.positional_shadow_atlas_size = shadow
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if quality != "high" else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = {"low": 0.67, "medium": 0.85}.get(quality, 1.0)
+	vp.msaa_3d = Viewport.MSAA_2X if quality == "high" else Viewport.MSAA_DISABLED
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if quality == "high" else Viewport.SCREEN_SPACE_AA_FXAA
+	var fog := 96 if quality == "high" else 64
+	RenderingServer.environment_set_volumetric_fog_volume_size(fog, 64)
+
+
+# ---------------------------------------------------------------------------
 # Camera, environment, lights
 # ---------------------------------------------------------------------------
 func _make_camera_and_environment() -> void:
@@ -155,7 +175,7 @@ func _make_camera_and_environment() -> void:
 	env.ambient_light_energy = 0.4
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 0.85
-	env.ssao_enabled = true
+	env.ssao_enabled = quality != "low"
 	env.ssao_radius = 0.6
 	env.ssao_intensity = 1.6
 	env.glow_enabled = true
@@ -166,7 +186,7 @@ func _make_camera_and_environment() -> void:
 	env.fog_light_color = clean_fog
 	env.fog_density = 0.012
 	env.fog_sky_affect = 0.0
-	env.volumetric_fog_enabled = true
+	env.volumetric_fog_enabled = quality != "low"
 	env.volumetric_fog_density = 0.012
 	env.volumetric_fog_albedo = clean_fog.lightened(0.35)
 	env.volumetric_fog_anisotropy = 0.55
@@ -222,7 +242,7 @@ func _make_lights() -> void:
 		l.light_energy = 5.0
 		l.light_color = Color(0.85, 0.97, 1.0)
 		l.light_projector = _caustic_texture(11 + i * 7)
-		l.shadow_enabled = true
+		l.shadow_enabled = quality == "high" or (quality == "medium" and i == 0)
 		l.light_volumetric_fog_energy = 4.0
 		add_child(l)
 		caustic_lights.append(l)
@@ -261,7 +281,7 @@ func _make_backdrop() -> void:
 func _make_gravel() -> void:
 	add_child(scape.floor_mesh())
 	add_child(scape.substrate_front())
-	add_child(scape.carpet(3))
+	add_child(scape.carpet(3, {"low": 0.5, "medium": 0.8}.get(quality, 1.0)))
 	add_child(scape.pebbles(4))
 
 

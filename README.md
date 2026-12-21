@@ -63,6 +63,8 @@ python main.py
 | **Talk (Mic)** / F3 | Speak instead of typing (stops when you stop talking). |
 | F4 | Change Finley's accent (Italian chef, pirate, French, posh, surfer, smooth) |
 | F6 | Tank shape: fit my screen, landscape, portrait (e.g. a 1080x1920 screen) or widescreen |
+| F7 | Quest log: a tutorial of everything Finley can do. Trying each one earns XP |
+| F8 | Graphics quality: Low / Medium / High (Low is the default on cards under 12 GB) |
 | F11 | Fullscreen on/off |
 | Ctrl+V | Paste into the chat bar |
 | Esc | Clear the text box (or leave fullscreen / quit) |
@@ -71,7 +73,11 @@ python main.py
 - Leftover pellets that sit on the gravel rot and dirty the water, so don't overfeed.
 - Hungry or dirty = sluggish, grumpy fish. Fed and clean = bubbly, helpful fish.
 - Every 100 XP is a new level, and levels unlock decor: rock, moss ball, castle, driftwood.
-- Things you can ask: *"Have a snack"*, *"How are you doing?"*, *"Clean your tank"*,
+- Things you can ask (the quest log, F7, walks you through all of them): *"Remember that my
+  favorite game is Minecraft"*, *"Add finish homework to my to-do list"*, *"Remind me in 10 minutes
+  to stretch"*, *"Start a focus session"*, *"Pause the music"*, *"Turn the volume down"*,
+  *"How's my PC doing?"*, *"Find my files called resume"*, *"What's the weather in Chicago?"*,
+  *"Have a snack"*, *"How are you doing?"*, *"Clean your tank"*,
   *"Set a 25 minute timer for homework"*, *"What's on my clipboard?"*, *"Open the calculator"*, *"What time is it?"*
 
 Progress is saved in `tank_state.json` (every 20 seconds and on exit). Delete it to start over.
@@ -86,7 +92,8 @@ sets timers, etc). Pick by your computer:
 |---|---|---|---|
 | Any laptop / no graphics card (8 GB RAM) | `llama3.2` | ~2 GB | Fast, light, reliable with tools. |
 | 16 GB RAM, or a graphics card with 6 GB+ | `qwen3:4b` | ~2.5 GB | Smarter and funnier, better at picking the right tool. |
-| Gaming PC (graphics card with 8 GB+) | `qwen3:8b` **(launcher default)** | ~5 GB | Best personality and tool use; still quick on a GPU. |
+| Gaming PC (graphics card with 12 GB+) | `qwen3:8b` **(launcher picks it automatically)** | ~5 GB | Best personality and tool use; still quick on a GPU. |
+| Graphics card with 6-11 GB | `qwen3:4b` **(launcher picks it automatically)** | ~2.5 GB | Leaves room on the card for the 3D tank. |
 | 16 GB graphics card, wants max smarts | `qwen3:14b` | ~9 GB | Even smarter, a bit slower to reply. |
 | Very old / slow PC | `llama3.2:1b` | ~1.3 GB | Fastest, but forgets tools more often. |
 
@@ -103,7 +110,7 @@ Set these as environment variables before launching (Windows: `set BETTA_MODEL=q
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `BETTA_MODEL` | `qwen3:8b` in the launchers | Which AI model (see *Which AI model should I use?* above) |
+| `BETTA_MODEL` | `auto` in the launcher (model.txt) | Which AI model (see *Which AI model should I use?* above) |
 | `BETTA_STYLE` | `auto` | `auto` (realistic Godot tank, else 3D), `godot`, `3d`, `voxel` or `classic` |
 | `BETTA_GODOT` | | Path to the Godot 4.8 editor: run the tank straight from `godot_tank/` (no export needed) |
 | `BETTA_RENDER_SCALE` | `1.0` | 3D resolution scale (lower = faster) |

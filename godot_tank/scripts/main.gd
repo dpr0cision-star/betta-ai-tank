@@ -10,6 +10,7 @@ extends Node3D
 const LAYOUTS := ["auto", "landscape", "portrait", "wide"]
 const LAYOUT_NAMES := {"auto": "Fit my screen", "landscape": "Landscape 16:9", "portrait": "Portrait 9:16", "wide": "Widescreen 21:9"}
 const SETTINGS_PATH := "user://settings.cfg"
+const QUALITIES := ["low", "medium", "high"]
 
 var args := {}
 var frames := 0
@@ -17,6 +18,7 @@ var tank: Tank
 var ui: TankUI
 var bridge: Bridge
 var layout := "auto"
+var quality := "medium"
 var settings := ConfigFile.new()
 var rebuild_in := -1.0
 var demo_t := 0.0
@@ -37,6 +39,15 @@ func _ready() -> void:
 	layout = str(settings.get_value("view", "layout", "auto"))
 	if args.has("layout") and LAYOUTS.has(args["layout"]):
 		layout = args["layout"]
+	# Quality: last choice (F8), else lighter on cards with less than 12 GB of graphics memory
+	# so the AI model fits next to the tank.
+	var vram := int(args.get("vram", "0"))
+	quality = str(settings.get_value("view", "quality", "low" if (vram > 0 and vram < 12000) else "medium"))
+	if args.has("quality") and QUALITIES.has(args["quality"]):
+		quality = args["quality"]
+	# A pet on a second screen doesn't need more than 60 frames per second.
+	Engine.max_fps = 60
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
 	if args.has("fullscreen"):
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	else:
@@ -94,11 +105,11 @@ func _shape_window() -> void:
 
 func _build_tank() -> void:
 	var c := _canvas_for_window()
-	if tank and c.distance_to(tank.canvas) < 4.0:
+	if tank and c.distance_to(tank.canvas) < 4.0 and tank.quality == quality:
 		return
 	if tank:
 		tank.queue_free()
-	tank = Tank.new(c.x, c.y)
+	tank = Tank.new(c.x, c.y, quality)
 	add_child(tank)
 	ui.tank = tank
 	tank.set_unlocked(unlocked)
@@ -108,6 +119,22 @@ func _build_tank() -> void:
 func _send_canvas() -> void:
 	if bridge and tank:
 		bridge.send({"t": "canvas", "w": tank.canvas.x, "h": tank.canvas.y})
+
+
+func _cycle_quality() -> void:
+	quality = QUALITIES[(QUALITIES.find(quality) + 1) % QUALITIES.size()]
+	settings.set_value("view", "quality", quality)
+	settings.save(SETTINGS_PATH)
+	ui.show_toast("Quality: %s  (F8 for the next)" % quality.capitalize())
+	_build_tank()
+
+
+func _notification(what: int) -> void:
+	# Ease off the graphics card while you're using another window.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		Engine.max_fps = 30
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		Engine.max_fps = 60
 
 
 func _cycle_layout() -> void:
@@ -120,6 +147,8 @@ func _cycle_layout() -> void:
 	ui.show_toast("View: %s%s  (F6 for the next)" % [LAYOUT_NAMES[layout], note])
 	_shape_window()
 	rebuild_in = 0.3
+	if bridge:
+		bridge.send({"t": "layout", "layout": layout})
 
 
 # ---------------------------------------------------------------------------
@@ -128,6 +157,9 @@ func _cycle_layout() -> void:
 func _on_ui_action(kind: String, data: Dictionary) -> void:
 	if kind == "layout":
 		_cycle_layout()
+		return
+	if kind == "quality":
+		_cycle_quality()
 		return
 	if bridge:
 		var msg := data.duplicate()
