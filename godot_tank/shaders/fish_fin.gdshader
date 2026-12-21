@@ -60,7 +60,7 @@ void fragment() {
 	}
 	col = mix(col, mix(fin_blue, fin_cyan, rr * 0.3), clamp(max(base_blue, streak * 0.9), 0.0, 1.0));
 
-	float alpha = mix(0.94, 0.60, pow(t, 1.5)) * (1.0 - smoothstep(0.97, 1.0, t) * 0.4);
+	float alpha = mix(0.97, 0.78, pow(t, 1.5)) * (1.0 - smoothstep(0.97, 1.0, t) * 0.4);
 	if (kind.b > 0.5) {
 		col = mix(vec3(0.15, 0.45, 0.9), vec3(0.5, 0.75, 1.0), rr);
 		alpha = 0.18 + 0.15 * rr;
